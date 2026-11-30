@@ -96,3 +96,40 @@ def test_repeated_falls_reset_the_entire_rig():
                 pytest.fail("the action sequence should end in a fall")
             assert env.reset(seed=42)[0] == expected
             assert env.debug_state() == initial
+
+
+def test_slack_allows_one_climber_to_move():
+    with ChainClimb("lab") as env:
+        for _ in range(15):
+            env.step(IDLE)
+        before = env.debug_state()["players"]
+        for _ in range(5):
+            observations, *_ = env.step((Action(1), Action()))
+        after = env.debug_state()["players"]
+        assert observations[1].grounded
+        assert after[0][0] - before[0][0] > 8
+        assert abs(after[1][0] - before[1][0]) < 4
+
+
+def test_lab_swing_and_corner_release():
+    with ChainClimb("lab") as env:
+        for index in range(137):
+            moves = ((1, 1) if index < 24 else (0, 1) if index < 37 else
+                     (0, 0) if index < 65 else (-1, -1) if index < 101 else
+                     (1, 1) if index < 119 else (0, 0))
+            observations, _, terminated, truncated, _ = env.step(
+                tuple(Action(move, index in (65, 101)) for move in moves)
+            )
+            assert not (terminated or truncated)
+            state = env.debug_state()
+            if index == 64:
+                assert observations[0].grounded and not observations[1].grounded
+                assert any(abs(x - 115) < 1 and abs(y) < 1
+                           for x, y in state["chain_contacts"])
+            if index == 88:
+                assert observations[1].grounded
+                assert 40 < state["players"][1][0] < 103
+                assert state["players"][1][1] == pytest.approx(-62, abs=1)
+        assert all(observation.grounded for observation in observations)
+        assert min(link[0] for link in state["links"]) > 165
+        assert all(x > 165 for x, _ in state["chain_contacts"])
