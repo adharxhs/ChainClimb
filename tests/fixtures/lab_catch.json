@@ -1,0 +1,9 @@
+{
+  "level": "lab",
+  "seed": 42,
+  "phases": [
+    {"steps": 24, "move": [1, 1]},
+    {"steps": 13, "move": [0, 1]},
+    {"steps": 83, "move": [0, 0]}
+  ]
+}

@@ -59,3 +59,40 @@ def test_bad_actions_leave_state_untouched():
         with pytest.raises(ValueError):
             env.step((Action(),))
         assert env.debug_state() == before
+
+
+def test_grounded_climber_catches_partner():
+    import json
+    from pathlib import Path
+
+    fixture = json.loads((Path(__file__).parent / "fixtures/lab_catch.json").read_text())
+    with ChainClimb(fixture["level"]) as env:
+        env.reset(seed=fixture["seed"])
+        for phase in fixture["phases"]:
+            actions = tuple(Action(move) for move in phase["move"])
+            for _ in range(phase["steps"]):
+                observations, _, terminated, truncated, _ = env.step(actions)
+                assert not (terminated or truncated)
+        anchor, hanging = observations
+        assert anchor.grounded and not hanging.grounded
+        assert hanging.partner_position[1] > 65
+        assert abs(hanging.velocity[1]) < 10
+        assert hanging.chain_pull > 500
+
+
+def test_repeated_falls_reset_the_entire_rig():
+    with ChainClimb("lab") as env:
+        expected, _ = env.reset(seed=42)
+        initial = env.debug_state()
+        for _ in range(3):
+            for step in range(100):
+                actions = (Action(1 if step < 28 else 0), Action(1 if step < 41 else 0))
+                _, events, terminated, truncated, _ = env.step(actions)
+                if terminated:
+                    assert [event.kind for event in events] == ["fall"]
+                    assert not truncated
+                    break
+            else:
+                pytest.fail("the action sequence should end in a fall")
+            assert env.reset(seed=42)[0] == expected
+            assert env.debug_state() == initial
