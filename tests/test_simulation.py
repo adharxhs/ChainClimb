@@ -9,7 +9,7 @@ def run(env):
     observations, info = env.reset(seed=42)
     snapshots = [(observations, info, env.debug_state())]
     for index in range(90):
-        actions = (Action(1, index == 20), Action(1)) if index < 45 else IDLE
+        actions = (Action(1, index == 20), Action(1)) if index < 18 or index == 20 else IDLE
         result = env.step(actions)
         if index % 15 == 0:
             snapshots.append((result, env.debug_state()))

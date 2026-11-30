@@ -1,0 +1,264 @@
+"""Fixed-timestep Pymunk simulation. World coordinates are x-right and y-up."""
+
+from dataclasses import dataclass
+from hashlib import sha256
+from importlib.resources import files
+import json
+import math
+import re
+
+import pymunk
+
+
+PHYSICS_DT = 1 / 120
+TICKS_PER_STEP = 4
+PLAYER_RADIUS = 14
+RUN_SPEED = 150
+JUMP_SPEED = 285
+TERRAIN = 1
+OBSERVATION_VERSION = 1
+GRID_RADIUS = 3
+GRID_CELL = 24
+
+
+@dataclass(frozen=True, slots=True)
+class Action:
+    move: int = 0
+    jump: bool = False
+
+    def __post_init__(self):
+        if type(self.move) is not int or self.move not in (-1, 0, 1):
+            raise ValueError("move must be -1, 0, or 1")
+        if type(self.jump) is not bool:
+            raise ValueError("jump must be a bool")
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    kind: str
+    player: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    velocity: tuple[float, float]
+    grounded: bool
+    previous_jump: bool
+    partner_position: tuple[float, float]
+    partner_velocity: tuple[float, float]
+    partner_grounded: bool
+    chain_direction: tuple[float, float]
+    chain_pull: float
+    terrain: tuple[tuple[int, ...], ...]
+
+
+def contains(rect, point):
+    left, bottom, right, top = rect
+    x, y = point
+    return left <= x <= right and bottom <= y <= top
+
+
+class ChainClimb:
+    def __init__(self, level="lab", render_mode=None, *, max_steps=3600):
+        if render_mode is not None:
+            raise ValueError("The simulation currently supports render_mode=None")
+        if type(max_steps) is not int or max_steps < 1:
+            raise ValueError("max_steps must be a positive integer")
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", level):
+            raise ValueError("invalid level ID")
+        resource = files("chainclimb").joinpath("levels", level + ".json")
+        try:
+            raw = resource.read_bytes()
+        except FileNotFoundError as error:
+            raise ValueError(f"unknown level {level!r}") from error
+        data = json.loads(raw)
+        self.level = level
+        self.level_hash = sha256(raw).hexdigest()
+        self.max_steps = max_steps
+        self.terrain = tuple(map(tuple, data["terrain"]))
+        self.spawns = tuple(map(tuple, data["spawn"]))
+        self.fall_y = data["fall_y"]
+        self.checkpoints = tuple(map(tuple, data.get("checkpoints", ())))
+        self.summit = data.get("summit")
+        self.reset()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def close(self):
+        self._space = None
+
+    def reset(self, seed=None):
+        self._seed = seed
+        self._steps = 0
+        self._finished = False
+        self._checkpoint = -1
+        self._last_jump = (False, False)
+        self._grounded = (False, False)
+        self._pull = (0.0, 0.0)
+        self._space = pymunk.Space()
+        self._space.gravity = (0, -650)
+        self._space.iterations = 40
+        for left, bottom, right, top in self.terrain:
+            shape = pymunk.Poly(self._space.static_body, (
+                (left, bottom), (right, bottom), (right, top), (left, top),
+            ))
+            shape.collision_type = TERRAIN
+            shape.friction = 0.8
+            self._space.add(shape)
+        self._players = tuple(self._make_player(position) for position in self.spawns)
+        self._links, self._joints = self._make_chain()
+        return self._observations(), self._info()
+
+    def _make_player(self, position):
+        body = pymunk.Body(1, math.inf)
+        body.position = position
+        shape = pymunk.Circle(body, PLAYER_RADIUS)
+        shape.friction = 0.15
+        shape.filter = pymunk.ShapeFilter(group=1)
+        self._space.add(body, shape)
+        return body
+
+    def _make_chain(self):
+        # An initial arch provides slack while keeping the links above the floor.
+        start, end = (body.position for body in self._players)
+        middle = (start + end) / 2 + pymunk.Vec2d(0, 32)
+        halves = ((start, middle), (middle, end))
+        links = []
+        joints = []
+        previous = self._players[0]
+        for first, last in halves:
+            delta = (last - first) / 4
+            for index in range(4):
+                left = first + index * delta
+                radius = delta.length / 2
+                body = pymunk.Body(0.12, pymunk.moment_for_segment(
+                    0.12, (-radius, 0), (radius, 0), 2.5,
+                ))
+                body.position = left + delta / 2
+                body.angle = delta.angle
+                shape = pymunk.Segment(body, (-radius, 0), (radius, 0), 2.5)
+                shape.friction = 0.45
+                shape.filter = pymunk.ShapeFilter(group=1)
+                joint = pymunk.PivotJoint(previous, body, left)
+                self._space.add(body, shape, joint)
+                links.append(body)
+                joints.append(joint)
+                previous = body
+        joint = pymunk.PivotJoint(previous, self._players[1], end)
+        self._space.add(joint)
+        joints.append(joint)
+        return tuple(links), tuple(joints)
+
+    def step(self, actions):
+        if self._space is None or self._finished:
+            raise RuntimeError("reset the environment before stepping")
+        actions = tuple(actions)
+        if len(actions) != 2 or any(not isinstance(action, Action) for action in actions):
+            raise ValueError("provide one Action per player")
+        events = []
+        for slot, (player, action) in enumerate(zip(self._players, actions)):
+            if action.jump and not self._last_jump[slot] and self._grounded[slot]:
+                player.velocity = (player.velocity.x, JUMP_SPEED)
+                events.append(Event("jump", slot))
+        self._last_jump = tuple(action.jump for action in actions)
+        for _ in range(TICKS_PER_STEP):
+            for slot, (player, action) in enumerate(zip(self._players, actions)):
+                acceleration = 1600 if self._grounded[slot] else 680
+                delta = action.move * RUN_SPEED - player.velocity.x
+                limit = acceleration * PHYSICS_DT
+                player.velocity += (max(-limit, min(delta, limit)), 0)
+            self._space.step(PHYSICS_DT)
+            self._grounded = tuple(self._on_ground(player) for player in self._players)
+        self._pull = tuple(self._joints[index].impulse / PHYSICS_DT for index in (0, -1))
+        self._steps += 1
+        for index, region in enumerate(self.checkpoints):
+            if index > self._checkpoint and self._both_inside(region):
+                self._checkpoint = index
+                events.append(Event("checkpoint"))
+        fell = any(player.position.y < self.fall_y for player in self._players)
+        summit = self.summit is not None and self._both_inside(self.summit)
+        if fell:
+            events.append(Event("fall"))
+        if summit:
+            events.append(Event("summit"))
+        terminated = fell or summit
+        truncated = self._steps >= self.max_steps and not terminated
+        if truncated:
+            events.append(Event("time_limit"))
+        self._finished = terminated or truncated
+        return self._observations(), tuple(events), terminated, truncated, self._info()
+
+    def _both_inside(self, rect):
+        return all(contains(rect, body.position) for body in self._players)
+
+    @staticmethod
+    def _on_ground(player):
+        grounded = False
+
+        def check(arbiter):
+            nonlocal grounded
+            first, second = arbiter.shapes
+            other, normal_y = (
+                (second, -arbiter.normal.y) if first.body == player
+                else (first, arbiter.normal.y)
+            )
+            grounded |= other.collision_type == TERRAIN and normal_y > 0.55
+
+        player.each_arbiter(check)
+        return grounded
+
+    def _observations(self):
+        return tuple(self._observation(slot) for slot in range(2))
+
+    def _observation(self, slot):
+        player, partner = self._players[slot], self._players[1 - slot]
+        link = self._links[0 if slot == 0 else -1]
+        direction = (link.position - player.position).normalized()
+        center = player.position
+        terrain = tuple(
+            tuple(self._terrain_at((center.x + x * GRID_CELL, center.y + y * GRID_CELL))
+                  for x in range(-GRID_RADIUS, GRID_RADIUS + 1))
+            for y in range(GRID_RADIUS, -GRID_RADIUS - 1, -1)
+        )
+        return Observation(
+            tuple(player.velocity), self._grounded[slot], self._last_jump[slot],
+            tuple(partner.position - center), tuple(partner.velocity - player.velocity),
+            self._grounded[1 - slot], tuple(direction), self._pull[slot], terrain,
+        )
+
+    def _terrain_at(self, point):
+        if any(contains(rect, point) for rect in self.terrain):
+            return 1
+        if any(contains(rect, point) for rect in self.checkpoints):
+            return 2
+        if self.summit is not None and contains(self.summit, point):
+            return 3
+        return 0
+
+    def _info(self):
+        return {
+            "seed": self._seed,
+            "steps": self._steps,
+            "physics_ticks": self._steps * TICKS_PER_STEP,
+            "checkpoint": self._checkpoint,
+            "observation_version": OBSERVATION_VERSION,
+        }
+
+    def debug_state(self):
+        """Return world-space player and link transforms for replay and rendering."""
+        def snapshot(body):
+            return (*body.position, *body.velocity, body.angle, body.angular_velocity)
+
+        return {
+            "players": tuple(map(snapshot, self._players)),
+            "links": tuple(map(snapshot, self._links)),
+            "grounded": self._grounded,
+            "previous_jump": self._last_jump,
+            "chain_pull": self._pull,
+            "finished": self._finished,
+            **self._info(),
+        }
