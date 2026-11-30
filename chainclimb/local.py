@@ -117,7 +117,7 @@ class LocalGame:
         center_x = sum(p[0] for p in players) / 2
         center_y = sum(p[1] for p in players) / 2
         dx, dy = (abs(players[1][axis] - players[0][axis]) for axis in (0, 1))
-        scale = min(2.2, width / (dx + 140), (height - 80) / (dy + 135))
+        scale = min(2.2, width / (dx + 140), max(1, height - 80) / (dy + 135))
 
         def point(x, y):
             return (round(width / 2 + (x - center_x) * scale),
@@ -165,14 +165,19 @@ class LocalGame:
                             surface, (142, 171, 186),
                             point(player[0] + col * GRID_CELL, player[1] + row * GRID_CELL), 1,
                         )
-        for index, player in enumerate(players):
-            center = point(*player[:2])
-            radius = round(PLAYER_RADIUS * scale)
+        centers = tuple(point(*player[:2]) for player in players)
+        radius = max(1, round(PLAYER_RADIUS * scale))
+        for index, center in enumerate(centers):
             pygame.draw.circle(surface, (24, 31, 39), center, radius + 2)
             pygame.draw.circle(surface, PLAYER_COLORS[index], center, radius)
             pygame.draw.circle(surface, (248, 244, 226), (center[0], center[1] - 3), radius // 2, 2)
-            self._text(surface, str(index + 1), center, self.small,
-                       color=(24, 31, 39), centered=True)
+        overlap = dx * dx + dy * dy < (2 * PLAYER_RADIUS) ** 2
+        for index, center in enumerate(centers):
+            marker = (center[0] + (2 * index - 1) * (radius + 10), center[1]) if overlap else center
+            if overlap:
+                pygame.draw.circle(surface, (14, 24, 33), marker, 10)
+            self._text(surface, str(index + 1), marker, self.small,
+                       color=PLAYER_COLORS[index] if overlap else (24, 31, 39), centered=True)
 
         pygame.draw.rect(surface, (14, 24, 33), (0, 0, width, 44))
         self._text(surface, "CHAINCLIMB", (18, 12), self.title_font)
@@ -189,7 +194,7 @@ class LocalGame:
         if self.debug:
             self._observations(surface)
         pygame.draw.rect(surface, (14, 24, 33), (0, height - 35, width, 35))
-        controls = "P1  A/D/W     P2  ←/→/↑     P  Pause     N  Step     R  Restart     F1  Debug"
+        controls = "P1  A/D/W     P2  Left/Right/Up     P  Pause     N  Step     R  Restart     F1  Debug"
         if self.env.practice:
             controls += "     C  Checkpoint"
         self._text(surface, controls, (16, height - 24), self.small)

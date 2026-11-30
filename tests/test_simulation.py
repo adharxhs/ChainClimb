@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from chainclimb import Action, ChainClimb
@@ -61,18 +64,27 @@ def test_bad_actions_leave_state_untouched():
         assert env.debug_state() == before
 
 
-def test_grounded_climber_catches_partner():
-    import json
-    from pathlib import Path
+def lab_fixture(name):
+    path = Path(__file__).parent / "fixtures" / f"lab_{name}.json"
+    return json.loads(path.read_text())
 
-    fixture = json.loads((Path(__file__).parent / "fixtures/lab_catch.json").read_text())
+
+def fixture_actions(fixture):
+    for phase in fixture["phases"]:
+        for index in range(phase["steps"]):
+            yield tuple(
+                Action(move, index == 0 and slot in phase.get("jump_slots", ()))
+                for slot, move in enumerate(phase["move"])
+            )
+
+
+def test_grounded_climber_catches_partner():
+    fixture = lab_fixture("catch")
     with ChainClimb(fixture["level"]) as env:
         env.reset(seed=fixture["seed"])
-        for phase in fixture["phases"]:
-            actions = tuple(Action(move) for move in phase["move"])
-            for _ in range(phase["steps"]):
-                observations, _, terminated, truncated, _ = env.step(actions)
-                assert not (terminated or truncated)
+        for actions in fixture_actions(fixture):
+            observations, _, terminated, truncated, _ = env.step(actions)
+            assert not (terminated or truncated)
         anchor, hanging = observations
         assert anchor.grounded and not hanging.grounded
         assert hanging.partner_position[1] > 65
@@ -112,14 +124,11 @@ def test_slack_allows_one_climber_to_move():
 
 
 def test_lab_swing_and_corner_release():
-    with ChainClimb("lab") as env:
-        for index in range(137):
-            moves = ((1, 1) if index < 24 else (0, 1) if index < 37 else
-                     (0, 0) if index < 65 else (-1, -1) if index < 101 else
-                     (1, 1) if index < 119 else (0, 0))
-            observations, _, terminated, truncated, _ = env.step(
-                tuple(Action(move, index in (65, 101)) for move in moves)
-            )
+    fixture = lab_fixture("swing_release")
+    with ChainClimb(fixture["level"]) as env:
+        env.reset(seed=fixture["seed"])
+        for index, actions in enumerate(fixture_actions(fixture)):
+            observations, _, terminated, truncated, _ = env.step(actions)
             assert not (terminated or truncated)
             state = env.debug_state()
             if index == 64:

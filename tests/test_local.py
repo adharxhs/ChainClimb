@@ -63,3 +63,32 @@ def test_benchmark_counts_all_environments_and_ticks():
     assert result["environments"] == 3
     assert result["steps_per_second"] > 0
     assert result["machine"]["python"]
+
+
+def test_full_tower_through_pygame_key_events():
+    from chainclimb.local import KEYS
+    from examples.summit_route import summit_actions
+
+    pygame.font.init()
+    try:
+        with ChainClimb("tower_01") as env:
+            game = LocalGame(env, seed=42, record=True)
+            pressed = set()
+            for actions in summit_actions():
+                desired = set()
+                for action, (left, right, jump) in zip(actions, KEYS):
+                    if action.move:
+                        desired.add(left if action.move < 0 else right)
+                    if action.jump:
+                        desired.add(jump)
+                for released in pressed - desired:
+                    key(game, pygame.KEYUP, released)
+                for down in desired - pressed:
+                    key(game, pygame.KEYDOWN, down)
+                pressed = desired
+                game.advance(1 / 30)
+                assert game.actions == actions
+            assert game.result == "summit"
+            assert game.recorder.finish().outcome == "summit"
+    finally:
+        pygame.font.quit()
