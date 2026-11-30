@@ -66,12 +66,12 @@ def test_benchmark_counts_all_environments_and_ticks():
     assert result["machine"]["python"]
 
 
-@pytest.mark.parametrize("level", ["tower_01", "tower_03"])
+@pytest.mark.parametrize("level", ["tower_01", "tower_02", "tower_03"])
 def test_full_tower_through_pygame_key_events(level):
     from chainclimb.local import KEYS
-    from examples.summit_route import summit_actions, tower_03_actions
+    from examples.summit_route import ROUTES
 
-    route = summit_actions if level == "tower_01" else tower_03_actions
+    route = ROUTES[level]
 
     pygame.font.init()
     try:

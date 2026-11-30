@@ -155,19 +155,21 @@ class LocalGame:
             pygame.draw.rect(surface, color, box(region), 2, border_radius=4)
         if self.env.summit:
             pygame.draw.rect(surface, GRID_COLORS[3], box(self.env.summit), 3, border_radius=4)
-        if self.env.gate and not state["gate_open"]:
-            barrier = box(self.env.gate["barrier"])
+        for index, gate in enumerate(self.env.gates[state["gates_cleared"]:], state["gates_cleared"]):
+            barrier = box(gate["barrier"])
             if barrier.right >= 0 and barrier.left <= width:
-                plate = box(self.env.gate["plate"])
-                approach = box(self.env.gate["approach"])
+                plate = box(gate["plate"])
+                approach = box(gate["approach"])
                 pygame.draw.rect(surface, GRID_COLORS[6], barrier)
                 pygame.draw.rect(surface, GRID_COLORS[4], plate, 2, border_radius=4)
                 pygame.draw.rect(surface, GRID_COLORS[5], approach, 2, border_radius=4)
-                charge_width = round(plate.width * state["gate_progress"] / GATE_HOLD_STEPS)
-                pygame.draw.rect(surface, GRID_COLORS[4],
-                                 (plate.left, plate.bottom - 4, charge_width, 4))
-                self._text(surface, "One waits on the plate. The other pushes at the gate.",
-                           (width // 2, 118), self.font, centered=True)
+                if index == state["gates_cleared"]:
+                    progress = state["gate_progress"] / gate.get("hold_steps", GATE_HOLD_STEPS)
+                    pygame.draw.rect(surface, GRID_COLORS[4],
+                                     (plate.left, plate.bottom - 4, round(plate.width * progress), 4))
+                    instruction = "jumps" if gate.get("jump") else "pushes"
+                    self._text(surface, f"One waits on the plate. The other {instruction} at the gate.",
+                               (width // 2, 118), self.font, centered=True)
         for start, end in state["link_segments"]:
             a, b = point(*start), point(*end)
             pygame.draw.line(surface, (28, 35, 42), a, b, max(3, round(6 * scale)))

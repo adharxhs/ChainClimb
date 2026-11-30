@@ -17,7 +17,7 @@ def test_tower_summit_and_checkpoints_through_normal_actions():
             if index == 200:
                 saw_corner_contact = (115.0, 70.0) in env.debug_state()["chain_contacts"]
             if terminated:
-                assert index == 982
+                assert index == 944
                 assert [event.kind for event in events] == ["summit"]
                 break
         else:
@@ -88,4 +88,4 @@ def test_tower_03_requires_held_jumps_and_has_a_verified_summit():
                 break
         assert terminated
         assert [event.kind for event in events] == ["summit"]
-        assert checkpoints == [0, 1, 2, 3]
+        assert checkpoints == list(range(7))

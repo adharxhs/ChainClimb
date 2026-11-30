@@ -1,6 +1,6 @@
 # ChainClimb
 
-ChainClimb is a 2D cooperative climbing game and headless controller environment. Two climbers share a physical chain that catches falls, swings under tension, and wraps around terrain. The original tower starts with a gap and staggered ledges, then leads through a projecting corner, a recovery ledge, and an extended upper ascent with 18 new terraces, four gaps, and four additional practice checkpoints.
+ChainClimb is a 2D cooperative climbing game and headless controller environment. Two climbers share a physical chain that catches falls, swings under tension, and wraps around terrain. Each tower requires multiple cooperation exchanges. One climber brakes on a pressure plate while the other jumps forward at a locked gate. Once the gate opens, the leader can land and wait for the climber on the plate to follow.
 
 ## Install and play
 
@@ -23,9 +23,13 @@ uv run --locked --extra test pytest -q --cov=chainclimb
 
 For the projecting corner in `tower_01`, let the lead climber go past the lip while the other stops on top. Once the chain is holding the pair, the upper climber can hop as both move back toward the small ledge below the lip. Then reverse toward the broad recovery platform to clear the corner.
 
-**Tower 03** climbs 767 world units in 13 jumps. Its ledges rise 47–66 units, and its gaps span up to 70 units. Close the distance between the climbers before takeoff, then hold both jump keys through the most demanding crossings. Before the summit, one climber must stop on the teal plate while the other holds right against the amber gate for 10 consecutive decisions (about a third of a second). Either climber can take either role. Once the gate opens, both must proceed to the summit. Practice mode provides four checkpoints, including one just before the gate.
+- **`tower_01`** introduces four cooperation gates after the gap, staggered ledges, and corner swing. The gate landings rise 24–36 units, with gaps up to 17 units.
+- **`tower_02`** starts with a cooperation gate and requires five exchanges. Landings rise 35–46 units, with gaps up to 24 units. The plates are narrower and require a longer hold.
+- **`tower_03`** opens with a steep held-jump ascent and adds six cooperation gates. The gates demand the narrowest plates, the longest holds, and rises of 44–50 units after gaps up to 27 units.
 
-Use `level="relay"` to train on the same gate interaction in a short flat room. `info["gate_progress"]` reports the current consecutive decision count, and `gate_open` events identify the climber who held the plate.
+Either climber can take either role. The bundled routes alternate who waits at each gate. A wait requires neutral input and low horizontal speed on the plate while the leader holds forward and jump in the marked area. Every gate must open, and both climbers must reach the summit. Each gate has a nearby practice checkpoint that restores previously cleared gates.
+
+Use `level="relay"` for a ground-level introduction to the pressure plate. Use `level="tower_02"` to practice the jump exchange straight from spawn. For external reward design, `info["gates_cleared"]` counts completed exchanges, `info["gate_progress"]` reports consecutive qualifying decisions, and a `gate_open` event identifies the climber who waited.
 
 ## Record and replay
 
@@ -34,6 +38,7 @@ uv run --locked python -m chainclimb play --record my-run.json
 uv run --locked python -m chainclimb replay my-run.json
 uv run --locked python -m chainclimb replay my-run.json --watch
 uv run --locked python -m chainclimb replay examples/tower_01_summit.json
+uv run --locked python -m chainclimb replay examples/tower_02_summit.json
 uv run --locked python -m chainclimb replay examples/tower_03_summit.json
 uv run --locked python -m examples.summit_route --level tower_03 summit-local.json
 ```
@@ -94,6 +99,6 @@ Coordinates use positive x to the right and positive y upward. Positions, veloci
 uv run --locked python -m chainclimb benchmark --level tower_01 --environments 8 --steps 1000
 ```
 
-The benchmark steps eight independent environments sequentially in one process and includes observation encoding. The recorded run took 4.23 seconds for 8,000 controller decisions and 32,000 physics ticks, or approximately 1,891 decisions per second. The host used Linux x86-64, an AMD Ryzen 7 7435HS with 16 logical CPUs, and Python 3.13.18.
+The benchmark steps eight independent environments sequentially in one process and includes observation encoding. The recorded run took 4.59 seconds for 8,000 controller decisions and 32,000 physics ticks, or approximately 1,741 decisions per second. The host used Linux x86-64, an AMD Ryzen 7 7435HS with 16 logical CPUs, and Python 3.13.18.
 
-The test suite verifies the lab catch, ledge swing and corner release, the tower summit through the action API and Pygame key events, and first-divergence reporting for modified recordings.
+The test suite verifies the lab catch, ledge swing and corner release, all three tower summits through the action API and Pygame key events, and first-divergence reporting for modified recordings.
