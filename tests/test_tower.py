@@ -52,7 +52,7 @@ def test_checkpoint_requires_both_players_and_practice_respawns():
 def test_observation_schema_across_levels_and_players():
     expected = (
         "velocity", "grounded", "previous_jump", "partner_position", "partner_velocity",
-        "partner_grounded", "chain_direction", "chain_pull", "terrain",
+        "partner_grounded", "chain_direction", "chain_pull", "terrain", "progress",
     )
     for layout in ("lab", "tower_01", "tower_02", "tower_03", "tower_04"):
         with ChainClimb(layout) as env:
@@ -132,3 +132,27 @@ def test_trailing_climber_misses_the_landing_if_they_jump_early(level, lip, rise
             if terminated or truncated:
                 break
         assert env.debug_state()["players"][1 - takeoff][1] < rise
+
+
+@pytest.mark.parametrize("level", ROUTES)
+def test_shared_completion_progress(level):
+    with ChainClimb(level) as env:
+        observations, info = env.reset(seed=42)
+        assert [observation.progress for observation in observations] == [0.0, 0.0]
+        assert info["progress"] == 0.0
+        previous = 0.0
+        for actions in ROUTES[level]():
+            observations, events, terminated, truncated, info = env.step(actions)
+            progress = info["progress"]
+            assert [observation.progress for observation in observations] == [progress, progress]
+            assert previous <= progress
+            assert not truncated
+            if terminated:
+                assert progress == 1.0
+                assert any(event.kind == "summit" for event in events)
+                break
+            assert progress <= 0.99
+            previous = progress
+        else:
+            pytest.fail("route did not finish")
+        assert env.reset(seed=42)[1]["progress"] == 0.0

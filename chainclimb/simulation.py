@@ -24,7 +24,7 @@ AIR_ACCELERATION = 680
 PULL_ASSIST_ACCELERATION = 1200
 PULL_ASSIST_TENSION = 750
 TERRAIN = 1
-OBSERVATION_VERSION = 2
+OBSERVATION_VERSION = 3
 GRID_RADIUS = 3
 GRID_CELL = 24
 GATE_HOLD_STEPS = 10
@@ -59,6 +59,7 @@ class Observation:
     chain_direction: tuple[float, float]
     chain_pull: float
     terrain: tuple[tuple[int, ...], ...]
+    progress: float
 
 
 def contains(rect, point):
@@ -125,11 +126,16 @@ class ChainClimb:
         self._gate_jump = [False, False]
         self._grounded = (False, False)
         self._pull = (0.0, 0.0)
+        self._progress = -1.0 if self.summit is None else 0.0
         self._space = pymunk.Space()
         self._space.gravity = (0, -650)
         self._space.iterations = 40
         self._course = None
         self.terrain = self._base_terrain
+        self._gate_progress = 0
+        self._cleared_gates = cleared_gates
+        self.closed_gates = self.gates[cleared_gates:]
+        self._gate_shapes = ()
         if self.endless:
             self._course = EndlessTower(self._seed, self._base_terrain[0], min(x for x, _ in spawn))
             self._course_shapes = {}
@@ -137,22 +143,23 @@ class ChainClimb:
         else:
             for rect in self.terrain:
                 self._add_terrain(rect)
-        self._gate_progress = 0
-        self._cleared_gates = cleared_gates
-        self._gate_shapes = tuple(self._add_terrain(gate["barrier"])
-                                  for gate in self.gates[cleared_gates:])
+            self._gate_shapes = tuple(self._add_terrain(gate["barrier"]) for gate in self.closed_gates)
         self._players = tuple(self._make_player(position) for position in spawn)
         self._links, self._joints = self._make_chain()
+        self._update_progress()
         return self._observations(), self._info()
 
     def _stream_terrain(self, trailing_x, leading_x):
-        added, retired, sections = self._course.advance(trailing_x, leading_x)
+        added, retired, gates, sections = self._course.advance(trailing_x, leading_x)
         for rect in retired:
             self._space.remove(self._course_shapes.pop(rect))
         for rect in added:
             self._course_shapes[rect] = self._add_terrain(rect)
         if added or retired:
             self.terrain = tuple(self._course_shapes)
+        if gates:
+            self.closed_gates += tuple(gates)
+            self._gate_shapes += tuple(self._add_terrain(gate["barrier"]) for gate in gates)
         return sections
 
     def _add_terrain(self, rect):
@@ -231,11 +238,11 @@ class ChainClimb:
             for slot, grounded in enumerate(self._grounded):
                 if grounded and self._players[slot].velocity.y <= 0:
                     self._gate_jump[slot] = False
-            if self._cleared_gates < len(self.gates) and self.gates[self._cleared_gates].get("jump"):
+            if self.closed_gates and self.closed_gates[0].get("jump"):
                 self._update_gate(actions, events)
         self._pull = tuple(self._joints[index].impulse / PHYSICS_DT for index in (0, -1))
         self._steps += 1
-        if self._cleared_gates < len(self.gates) and not self.gates[self._cleared_gates].get("jump"):
+        if self.closed_gates and not self.closed_gates[0].get("jump"):
             self._update_gate(actions, events)
         for index, region in enumerate(self.checkpoints):
             if index > self._checkpoint and self._both_inside(region):
@@ -248,8 +255,8 @@ class ChainClimb:
             sections = self._stream_terrain(*sorted(player.position.x for player in self._players))
             events.extend(Event("section") for _ in range(sections))
             fell = any(self._course.fell(*player.position) for player in self._players)
-        summit = (self.summit is not None and self._cleared_gates == len(self.gates)
-                  and self._both_inside(self.summit))
+        summit = self.summit is not None and not self.closed_gates and self._both_inside(self.summit)
+        self._update_progress(summit)
         if fell:
             events.append(Event("fall"))
         if summit:
@@ -261,8 +268,15 @@ class ChainClimb:
         self._finished = terminated or truncated
         return self._observations(), tuple(events), terminated, truncated, self._info()
 
+    def _update_progress(self, summit=False):
+        if self.summit is not None:
+            start = min(x for x, _ in self.spawns)
+            trailing = min(player.position.x for player in self._players)
+            fraction = (trailing - start) / (self.summit[0] - start)
+            self._progress = 1.0 if summit else max(self._progress, min(0.99, fraction))
+
     def _update_gate(self, actions, events):
-        gate = self.gates[self._cleared_gates]
+        gate = self.closed_gates[0]
         requires_jump = gate.get("jump", False)
         for holder, player in enumerate(self._players):
             partner = 1 - holder
@@ -278,6 +292,7 @@ class ChainClimb:
                 if self._gate_progress == (1 if requires_jump else GATE_HOLD_STEPS):
                     self._space.remove(self._gate_shapes[0])
                     self._gate_shapes = self._gate_shapes[1:]
+                    self.closed_gates = self.closed_gates[1:]
                     self._cleared_gates += 1
                     if self._gate_shapes:
                         self._gate_progress = 0
@@ -343,11 +358,11 @@ class ChainClimb:
         return Observation(
             tuple(player.velocity), self._grounded[slot], self._last_jump[slot],
             tuple(partner.position - center), tuple(partner.velocity - player.velocity),
-            self._grounded[1 - slot], tuple(direction), self._pull[slot], terrain,
+            self._grounded[1 - slot], tuple(direction), self._pull[slot], terrain, self._progress,
         )
 
     def _terrain_at(self, point):
-        for gate in self.gates[self._cleared_gates:]:
+        for gate in self.closed_gates:
             if contains(gate["barrier"], point):
                 return 6
             if contains(gate["plate"], point):
@@ -370,9 +385,10 @@ class ChainClimb:
             "checkpoint": self._checkpoint,
             "practice": self.practice,
             "observation_version": OBSERVATION_VERSION,
-            "gate_open": bool(self.gates) and self._cleared_gates == len(self.gates),
+            "gate_open": self._cleared_gates > 0 and not self.closed_gates,
             "gates_cleared": self._cleared_gates,
             "gate_progress": self._gate_progress,
+            "progress": self._progress,
         }
         if self._course is not None:
             info["distance"] = self._course.distance
@@ -408,6 +424,6 @@ class ChainClimb:
             "chain_pull": self._pull,
             "chain_contacts": tuple(sorted(contacts)),
             "finished": self._finished,
-            **({"active_terrain": self.terrain} if self.endless else {}),
+            **({"active_terrain": self.terrain, "closed_gates": self.closed_gates} if self.endless else {}),
             **self._info(),
         }

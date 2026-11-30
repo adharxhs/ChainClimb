@@ -155,7 +155,7 @@ class LocalGame:
             pygame.draw.rect(surface, color, box(region), 2, border_radius=4)
         if self.env.summit:
             pygame.draw.rect(surface, GRID_COLORS[3], box(self.env.summit), 3, border_radius=4)
-        for index, gate in enumerate(self.env.gates[state["gates_cleared"]:], state["gates_cleared"]):
+        for index, gate in enumerate(self.env.closed_gates):
             barrier = box(gate["barrier"])
             if barrier.right >= 0 and barrier.left <= width:
                 plate = box(gate["plate"])
@@ -163,7 +163,7 @@ class LocalGame:
                 pygame.draw.rect(surface, GRID_COLORS[6], barrier)
                 pygame.draw.rect(surface, GRID_COLORS[4], plate, 2, border_radius=4)
                 pygame.draw.rect(surface, GRID_COLORS[5], approach, 2, border_radius=4)
-                if index == state["gates_cleared"]:
+                if index == 0:
                     progress = state["gate_progress"] / (1 if gate.get("jump") else GATE_HOLD_STEPS)
                     pygame.draw.rect(surface, GRID_COLORS[4],
                                      (plate.left, plate.bottom - 4, round(plate.width * progress), 4))
@@ -203,8 +203,18 @@ class LocalGame:
         self._text(surface, "CHAINCLIMB", (18, 12), self.title_font)
         self._text(surface, self.env.level.replace("_", " ").title(), (187, 15), self.font)
         if self.env.endless:
-            label = f"Sections {self.info['sections_cleared']}  ·  Distance {self.info['distance']:.0f}"
+            label = (f"Sections {self.info['sections_cleared']}  ·  Gates {self.info['gates_cleared']}"
+                     f"  ·  Distance {self.info['distance']:.0f}")
             self._text(surface, label, (width // 2, 22), self.font, centered=True)
+        elif self.info["progress"] >= 0:
+            progress = self.info["progress"]
+            self._text(surface, f"Completion {int(progress * 100)}%",
+                       (width // 2, 16), self.font, centered=True)
+            bar = pygame.Rect(width // 2 - 70, 34, 140, 4)
+            pygame.draw.rect(surface, (51, 70, 84), bar, border_radius=2)
+            fill = bar.copy()
+            fill.width = round(bar.width * progress)
+            pygame.draw.rect(surface, GRID_COLORS[4], fill, border_radius=2)
         if self.env.practice:
             self._text(surface, "Practice", (width - 83, 15), self.font, color=(137, 200, 248))
         elif self.recorder:
@@ -240,6 +250,8 @@ class LocalGame:
                 f"Chain  {format_pair(obs.chain_direction, 2)}",
                 f"Pull  {obs.chain_pull:.1f}",
             ]
+            if obs.progress >= 0:
+                readings.append(f"Completion  {obs.progress:.3f}")
             for line, reading in enumerate(readings):
                 color = PLAYER_COLORS[1 - index] if line == 0 else (224, 231, 234)
                 self._text(surface, reading, (x + 10, y + 34 + line * 15), self.small, color=color)

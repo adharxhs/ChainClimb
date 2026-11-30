@@ -27,7 +27,7 @@ For the projecting corner in `tower_01`, let the lead climber go past the lip wh
 - **`tower_01`** keeps its opening corner swing and one gate. The upper route adds four raised landings after gaps of up to 57 units, including a lower shelf below the widest transfer.
 - **`tower_02`** has two gates, more raised transfers, gaps up to 61 units, and lower recovery shelves under the widest gaps. The first gate is near spawn.
 - **`tower_03`** follows a steep opening ascent with six new raised landings, open-air transfers up to 56 units wide, and a lower recovery shelf. Catch up to your partner before the next takeoff. Two pressure-plate gates remain in the route.
-- **`tower_04`** is endless. Seeded sections add rising ledges, occasional drops, and recovery shelves as the pair moves forward. Difficulty ramps up and then stays within a fixed range. There is no summit or default decision limit.
+- **`tower_04`** is endless. Seeded sections add rising ledges, drops, and recovery shelves as the pair moves forward. The gaps widen to 67 units and the ledges rise up to 42 units. A cooperation gate appears at the first platform edge past each 2,000-unit milestone. The HUD tracks distance, sections, and cleared gates. There is no summit or default decision limit.
 
 At a gate, one climber waits on the teal plate while the other jumps into the marked area. The gate detects the actual jump and can open after the jumper releases the key. Either climber can take either role. Practice checkpoints restore previously cleared gates.
 
@@ -81,7 +81,7 @@ with ChainClimb(level="tower_01", render_mode=None) as env:
 
 Each decision advances four fixed physics ticks at 120 Hz. Headless calls run without UI or real-time pacing. Moves are `-1`, `0`, or `1`. Jump triggers on a rising edge while grounded. Keeping `jump=True` during ascent adds lift for up to 28 physics ticks after takeoff. Releasing ends the extra lift for that jump. A grounded player moving against a taut chain gets additional horizontal acceleration when their partner is airborne. The chain transmits that force to the partner. Each step returns an ordered event tuple, including a player slot for a jump event. Summit and fall end evaluation episodes with `terminated`. The decision limit ends them with `truncated`. The fixed layouts ignore the seed for terrain generation. On `tower_04`, equal seeds generate the same sequence and an omitted seed uses 0. The episode continues until a fall, a retreat beyond retired terrain, or an explicit `max_steps` limit. Use `info["distance"]` for the trailing climber’s furthest distance from spawn and `info["sections_cleared"]` for how many generated platforms both climbers have reached horizontally. A `section` event marks each new platform reached by the pair.
 
-The two slots share observation version 2. Its fields are ordered as follows.
+The two slots share observation version 3. Its fields are ordered as follows.
 
 1. Own velocity in world units per second.
 2. Grounded state.
@@ -92,6 +92,8 @@ The two slots share observation version 2. Its fields are ordered as follows.
 7. Unit vector toward the first attached link.
 8. Pull estimate from the attached joint's impulse divided by the physics timestep.
 9. A 7×7 terrain grid sampled every 24 world units around the player's center. Rows run top to bottom and columns run left to right. Values are 0 for empty space or outside the layout, 1 for solid terrain, 2 for a checkpoint, 3 for the summit, 4 for the gate plate, 5 for the approach, and 6 for the closed barrier. Gate markers disappear once it opens.
+
+10. Shared completion progress, exposed as `observation.progress` and `info["progress"]`. The HUD shows it as a percentage on Towers 1–3. It tracks the farthest horizontal point reached by both climbers from spawn toward the summit, stays at or below 0.99 until both qualify, and reaches 1.0 on completion. Layouts without a summit report -1.0.
 
 Coordinates use positive x to the right and positive y upward. Positions, velocities, and pull are unnormalized. World-space transforms and contact points are available through `debug_state()`. Rewards and training can be implemented outside the environment using step events and observations.
 
