@@ -23,13 +23,13 @@ uv run --locked --extra test pytest -q --cov=chainclimb
 
 For the projecting corner in `tower_01`, let the lead climber go past the lip while the other stops on top. Once the chain is holding the pair, the upper climber can hop as both move back toward the small ledge below the lip. Then reverse toward the broad recovery platform to clear the corner.
 
-- **`tower_01`** has one gate and three overhang crossings after the opening gap, staggered ledges, and corner swing.
-- **`tower_02`** has two gates and three overhang crossings, with higher ledges. The first gate is near spawn.
+- **`tower_01`** keeps its opening corner swing and one gate. The upper route adds four raised landings after gaps of up to 57 units, including a lower shelf below the widest transfer.
+- **`tower_02`** has two gates, more raised transfers, gaps up to 61 units, and lower recovery shelves under the widest gaps. The first gate is near spawn.
 - **`tower_03`** has two gates and four overhang crossings after a steep opening ascent. The gaps reach 52 units and the landings demand longer jumps.
 
 At a gate, one climber waits on the teal plate while the other jumps into the marked area. The gate detects the actual jump and can open after the jumper releases the key. Either climber can take either role. Practice checkpoints restore previously cleared gates.
 
-For ordinary jumps, the observation already includes the partner's relative position and velocity, their grounded state, and nearby solid terrain. The overhangs use the same collisions as the rest of the level. Use `level="relay"` for the flat pressure-plate tutorial. `info["gates_cleared"]` and `gate_open` events describe the remaining explicit gates for external reward design.
+For ordinary jumps, the observation supplies `partner_position = (partner_x - own_x, partner_y - own_y)` along with relative velocity, grounded state, and nearby solid terrain. F1 shows the same signed x/y offsets and plots the partner in the local grid when in range. The overhangs use the same collisions as the rest of the level. Use `level="relay"` for the flat pressure-plate tutorial. `info["gates_cleared"]` and `gate_open` events describe the remaining explicit gates for external reward design.
 
 ## Record and replay
 

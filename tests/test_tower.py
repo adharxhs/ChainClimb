@@ -19,7 +19,7 @@ def test_tower_summit_and_checkpoints_through_normal_actions():
             if index == 200:
                 saw_corner_contact = (115.0, 70.0) in env.debug_state()["chain_contacts"]
             if terminated:
-                assert index == 934
+                assert index == 1062
                 assert [event.kind for event in events] == ["summit"]
                 break
         else:
@@ -95,8 +95,9 @@ def test_tower_03_requires_held_jumps_and_has_a_verified_summit():
 
 
 @pytest.mark.parametrize(("level", "lip", "rise"), [
-    ("tower_01", 1430, 144), ("tower_01", 1895, 176),
-    ("tower_02", 430, 74), ("tower_02", 1820, 207),
+    ("tower_01", 1215, 182), ("tower_01", 1430, 211),
+    ("tower_02", 220, 78), ("tower_02", 890, 211),
+    ("tower_02", 1140, 256), ("tower_02", 1585, 349),
     ("tower_03", 1295, 390), ("tower_03", 1750, 438),
     ("tower_03", 2695, 536), ("tower_03", 3175, 586),
 ])

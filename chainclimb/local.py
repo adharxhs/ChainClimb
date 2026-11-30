@@ -228,23 +228,29 @@ class LocalGame:
             self._text(surface, f"Player {index + 1} observation", (x + 10, y + 9), self.font,
                        color=PLAYER_COLORS[index])
             readings = [
+                f"Partner offset  x {obs.partner_position[0]:+.1f}  y {obs.partner_position[1]:+.1f}",
                 f"Action  {action.move:+d} / jump {int(action.jump)}",
                 f"Ground  {int(obs.grounded)}     Last jump  {int(obs.previous_jump)}",
                 f"Velocity  {format_pair(obs.velocity)}",
-                f"Partner position  {format_pair(obs.partner_position)}",
                 f"Partner velocity  {format_pair(obs.partner_velocity)}",
                 f"Partner ground  {int(obs.partner_grounded)}",
                 f"Chain  {format_pair(obs.chain_direction, 2)}",
                 f"Pull  {obs.chain_pull:.1f}",
             ]
             for line, reading in enumerate(readings):
-                self._text(surface, reading, (x + 10, y + 34 + line * 15), self.small)
+                color = PLAYER_COLORS[1 - index] if line == 0 else (224, 231, 234)
+                self._text(surface, reading, (x + 10, y + 34 + line * 15), self.small, color=color)
             for row, values in enumerate(obs.terrain):
                 for col, value in enumerate(values):
                     pygame.draw.rect(surface, GRID_COLORS[value],
                                      (x + 155 + col * 8, y + 149 + row * 8, 7, 7))
             pygame.draw.rect(surface, PLAYER_COLORS[index],
                              (x + 179, y + 173, 7, 7), 1)
+            dx, dy = obs.partner_position
+            grid_scale = 8 / GRID_CELL
+            partner = (round(x + 182 + dx * grid_scale), round(y + 176 - dy * grid_scale))
+            if x + 155 <= partner[0] < x + 211 and y + 149 <= partner[1] < y + 205:
+                pygame.draw.circle(surface, PLAYER_COLORS[1 - index], partner, 3)
 
     @staticmethod
     def _text(surface, value, position, font, color=(224, 231, 234), centered=False):

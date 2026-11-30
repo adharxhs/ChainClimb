@@ -125,3 +125,29 @@ def test_keyboard_jump_hold_adds_clear_height_with_idle_partner(slot):
         assert short_hold < full_hold
     finally:
         pygame.font.quit()
+
+
+def test_observations_and_debug_show_the_same_partner_offset(monkeypatch):
+    pygame.font.init()
+    try:
+        with ChainClimb("lab") as env:
+            game = LocalGame(env)
+            for _ in range(15):
+                game.step()
+            key(game, pygame.KEYDOWN, pygame.K_UP)
+            for _ in range(6):
+                game.step()
+
+            first, second = env.debug_state()["players"]
+            expected = second[0] - first[0], second[1] - first[1]
+            assert expected[1] > 10
+            assert game.observations[0].partner_position == pytest.approx(expected)
+            assert game.observations[1].partner_position == pytest.approx(tuple(-v for v in expected))
+
+            labels = []
+            monkeypatch.setattr(game, "_text", lambda surface, label, *args, **kwargs: labels.append(label))
+            game._observations(pygame.Surface((900, 600)))
+            assert f"Partner offset  x {expected[0]:+.1f}  y {expected[1]:+.1f}" in labels
+            assert f"Partner offset  x {-expected[0]:+.1f}  y {-expected[1]:+.1f}" in labels
+    finally:
+        pygame.font.quit()
