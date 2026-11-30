@@ -106,3 +106,40 @@ uv run --locked python -m chainclimb benchmark --level tower_01 --environments 8
 The benchmark steps eight independent environments sequentially in one process and includes observation encoding. The recorded run took 4.59 seconds for 8,000 controller decisions and 32,000 physics ticks, or approximately 1,741 decisions per second. The host used Linux x86-64, an AMD Ryzen 7 7435HS with 16 logical CPUs, and Python 3.13.18.
 
 The test suite verifies the lab catch, ledge swing and corner release, all three tower summits through the action API and Pygame key events, and first-divergence reporting for modified recordings.
+
+## Watch training rollouts
+
+```bash
+python -m chainclimb rollouts --level tower_01 --environments 32 --tiles 12
+```
+
+The window shows live simulations, current and best progress, finished episodes,
+summits, and aggregate decisions per second. Use Left and Right to page through
+the environments, Space to pause, and Escape to close. All environments continue
+stepping as you browse. Tower 4 reports distance in world units. The default demo
+uses seeded exploratory actions. It does not learn.
+
+Connect your own batched policy and optional training callback.
+
+```bash
+python -m chainclimb rollouts --environments 64 --tiles 8 --fps 20 \
+    --policy my_trainer:act --on-step my_trainer:learn
+```
+
+- `act(observations)` receives a tuple of environment observations in stable
+  order, with two player observations per environment. Return one pair of
+  `Action` objects per environment. Your model can evaluate the whole batch
+  in one call.
+- `learn(observations, actions, results)` optionally receives each batch of
+  transitions. Each result is the usual environment step tuple, including the
+  terminal observation and both done flags. The next policy call receives
+  reset observations for finished slots. Use the flags to reset your own
+  recurrent state or per-episode bookkeeping.
+- `chainclimb.batch.RolloutBatch` exposes the same rollout loop to Python without
+  Pygame. Read `batch.observations`, then call `batch.step(actions)`.
+
+Rollouts share one process and step physics sequentially. Increase
+`--environments` to grow the policy batch. Reduce `--tiles` or `--fps` to spend
+less time drawing. A slow policy call or a large batch can reduce the observed
+frame rate. The rollout command caps episodes at 3,600 decisions by default,
+including on Tower 4. Set a different cap with `--max-steps`.

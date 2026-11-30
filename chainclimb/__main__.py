@@ -33,6 +33,17 @@ def parser():
         source.add_argument(f"--{player}-replay", metavar="PATH",
                             help="take this slot's actions from a recording")
 
+    rollouts = commands.add_parser("rollouts", help="watch many training environments live")
+    rollouts.add_argument("--level", default="tower_01")
+    rollouts.add_argument("--seed", type=int, default=42)
+    rollouts.add_argument("--environments", type=positive_integer, default=32)
+    rollouts.add_argument("--tiles", type=positive_integer, choices=range(1, 25),
+                          metavar="1–24", default=12, help="visible environments per page")
+    rollouts.add_argument("--fps", type=positive_integer, default=30)
+    rollouts.add_argument("--max-steps", type=positive_integer, default=3600)
+    rollouts.add_argument("--policy", metavar="MODULE:CALLABLE", help="batched action policy")
+    rollouts.add_argument("--on-step", metavar="MODULE:CALLABLE", help="training transition callback")
+
     replay = commands.add_parser("replay", help="verify and optionally watch a recording")
     replay.add_argument("path")
     replay.add_argument("--watch", action="store_true")
@@ -47,6 +58,13 @@ def parser():
 def run(args):
     if args.command == "benchmark":
         print(json.dumps(benchmark(args.level, args.environments, args.steps), indent=2))
+    elif args.command == "rollouts":
+        from .rollout_view import run_rollouts
+
+        run_rollouts(args.level, args.environments, seed=args.seed, max_steps=args.max_steps,
+                     tiles=min(args.tiles, args.environments), fps=args.fps,
+                     policy=import_controller(args.policy) if args.policy else None,
+                     on_step=import_controller(args.on_step) if args.on_step else None)
     elif args.command == "replay":
         replay = Replay.load(args.path)
         report = verify_replay(replay)
