@@ -66,16 +66,19 @@ def test_benchmark_counts_all_environments_and_ticks():
     assert result["machine"]["python"]
 
 
-def test_full_tower_through_pygame_key_events():
+@pytest.mark.parametrize("level", ["tower_01", "tower_03"])
+def test_full_tower_through_pygame_key_events(level):
     from chainclimb.local import KEYS
-    from examples.summit_route import summit_actions
+    from examples.summit_route import summit_actions, tower_03_actions
+
+    route = summit_actions if level == "tower_01" else tower_03_actions
 
     pygame.font.init()
     try:
-        with ChainClimb("tower_01") as env:
+        with ChainClimb(level) as env:
             game = LocalGame(env, seed=42, record=True)
             pressed = set()
-            for actions in summit_actions():
+            for actions in route():
                 desired = set()
                 for action, (left, right, jump) in zip(actions, KEYS):
                     if action.move:

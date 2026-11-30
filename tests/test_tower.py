@@ -52,7 +52,7 @@ def test_observation_schema_across_levels_and_players():
         "velocity", "grounded", "previous_jump", "partner_position", "partner_velocity",
         "partner_grounded", "chain_direction", "chain_pull", "terrain",
     )
-    for layout in ("lab", "tower_01", "tower_02"):
+    for layout in ("lab", "tower_01", "tower_02", "tower_03"):
         with ChainClimb(layout) as env:
             initial, _ = env.reset()
             later, *_ = env.step((Action(1), Action()))
@@ -60,3 +60,32 @@ def test_observation_schema_across_levels_and_players():
                 assert tuple(field.name for field in fields(observation)) == expected
                 assert len(observation.terrain) == 7
                 assert all(len(row) == 7 for row in observation.terrain)
+
+
+def test_tower_03_requires_held_jumps_and_has_a_verified_summit():
+    from examples.summit_route import tower_03_actions
+
+    with ChainClimb("tower_03") as env:
+        previously_held = (False, False)
+        for actions in tower_03_actions():
+            taps = tuple(Action(action.move, action.jump and not held)
+                         for action, held in zip(actions, previously_held))
+            previously_held = tuple(action.jump for action in actions)
+            _, events, terminated, _, _ = env.step(taps)
+            if terminated:
+                break
+        assert all(event.kind != "summit" for event in events)
+        assert max(player[1] for player in env.debug_state()["players"]) < 57
+
+        env.reset(seed=42)
+        checkpoints = []
+        for actions in tower_03_actions():
+            _, events, terminated, truncated, info = env.step(actions)
+            assert not truncated
+            if any(event.kind == "checkpoint" for event in events):
+                checkpoints.append(info["checkpoint"])
+            if terminated:
+                break
+        assert terminated
+        assert [event.kind for event in events] == ["summit"]
+        assert checkpoints == [0, 1, 2]

@@ -1,4 +1,4 @@
-"""An action-only route through tower_01, starting from reset."""
+"""Action-only routes through the towers, starting from reset."""
 
 from chainclimb import Action
 
@@ -29,6 +29,22 @@ def summit_actions():
             yield Action(left, index == 0 and 0 in jump), Action(right, index == 0 and 1 in jump)
 
 
+def tower_03_actions():
+    # Close the gap between climbers before the first synchronized takeoff.
+    yield from ((Action(1), Action()),) * 12
+    moves = (Action(1), Action(1))
+    held_jump = (Action(1, True), Action(1, True))
+    # Each pair gives the run-up and the full jump-and-landing duration.
+    for run_up, landing in (
+        (10, 28), (10, 29), (0, 29), (12, 29), (3, 29), (11, 29),
+        (0, 29), (13, 29), (6, 29), (13, 29), (4, 29), (13, 29), (9, 29),
+    ):
+        yield from (moves,) * run_up
+        yield from (held_jump,) * 9
+        yield from (moves,) * (landing - 9)
+    yield from (moves,) * 9
+
+
 def main():
     import argparse
 
@@ -37,11 +53,13 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", help="path for the new recording")
+    routes = {"tower_01": summit_actions, "tower_03": tower_03_actions}
+    parser.add_argument("--level", choices=routes, default="tower_01")
     args = parser.parse_args()
-    with ChainClimb("tower_01") as env:
+    with ChainClimb(args.level) as env:
         env.reset(seed=42)
         recorder = Recorder(env)
-        for actions in summit_actions():
+        for actions in routes[args.level]():
             result = env.step(actions)
             recorder.append(actions, result)
             if result[2] or result[3]:

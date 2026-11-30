@@ -12,6 +12,7 @@ uv run --locked python -m chainclimb play
 uv run --locked python -m chainclimb play --level tower_01 --practice
 uv run --locked python -m chainclimb play --level lab
 uv run --locked python -m chainclimb play --level tower_02
+uv run --locked python -m chainclimb play --level tower_03 --practice
 uv run --locked --extra test pytest -q --cov=chainclimb
 ```
 
@@ -21,6 +22,8 @@ uv run --locked --extra test pytest -q --cov=chainclimb
 
 For the projecting corner in `tower_01`, let the lead climber go past the lip while the other stops on top. Once the chain is holding the pair, the upper climber can hop as both move back toward the small ledge below the lip. Then reverse toward the broad recovery platform to clear the corner.
 
+**Tower 03** climbs 767 world units in 13 jumps. Its ledges rise 47–66 units, and its gaps span up to 70 units. Close the distance between the climbers before takeoff, then hold both jump keys through the most demanding crossings. Practice mode provides three checkpoints.
+
 ## Record and replay
 
 ```sh
@@ -28,7 +31,8 @@ uv run --locked python -m chainclimb play --record my-run.json
 uv run --locked python -m chainclimb replay my-run.json
 uv run --locked python -m chainclimb replay my-run.json --watch
 uv run --locked python -m chainclimb replay examples/tower_01_summit.json
-uv run --locked python -m examples.summit_route summit-local.json
+uv run --locked python -m chainclimb replay examples/tower_03_summit.json
+uv run --locked python -m examples.summit_route --level tower_03 summit-local.json
 ```
 
 A recording saves when the window closes. Restarting while recording starts a new take. Recording uses evaluation mode. Playback checks the level content hash, simulation and observation versions, dependency versions, timing, Python version, and platform. It reports the first divergent state check. Recordings from older layouts or physics versions require the original build. The updated bundled summit replay was captured on Linux x86-64 with Python 3.13.18. Generate `summit-local.json` from the action-only route when your build differs.
