@@ -17,13 +17,13 @@ def test_tower_summit_and_checkpoints_through_normal_actions():
             if index == 200:
                 saw_corner_contact = (115.0, 70.0) in env.debug_state()["chain_contacts"]
             if terminated:
-                assert index == 405
+                assert index == 982
                 assert [event.kind for event in events] == ["summit"]
                 break
         else:
             raise AssertionError("summit was not reached")
         assert saw_corner_contact
-        assert checkpoint_steps == [0, 1, 2]
+        assert checkpoint_steps == list(range(7))
 
 
 def test_checkpoint_requires_both_players_and_practice_respawns():

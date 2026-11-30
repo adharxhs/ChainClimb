@@ -1,6 +1,6 @@
 # ChainClimb
 
-ChainClimb is a 2D cooperative climbing game and headless controller environment. Two climbers share a physical chain that catches falls, swings under tension, and wraps around terrain. The original tower starts with a gap and staggered ledges, then leads through a projecting corner, a recovery ledge, and a final ascent.
+ChainClimb is a 2D cooperative climbing game and headless controller environment. Two climbers share a physical chain that catches falls, swings under tension, and wraps around terrain. The original tower starts with a gap and staggered ledges, then leads through a projecting corner, a recovery ledge, and an extended upper ascent with 18 new terraces, four gaps, and four additional practice checkpoints.
 
 ## Install and play
 
@@ -31,7 +31,7 @@ uv run --locked python -m chainclimb replay examples/tower_01_summit.json
 uv run --locked python -m examples.summit_route summit-local.json
 ```
 
-A recording saves when the window closes. Restarting while recording starts a new take. Recording uses evaluation mode. Playback checks the level content hash, simulation and observation versions, dependency versions, timing, Python version, and platform. It reports the first divergent state check. The bundled summit replay was captured on Linux x86-64 with Python 3.13.18. Generate `summit-local.json` from the action-only route when your build differs.
+A recording saves when the window closes. Restarting while recording starts a new take. Recording uses evaluation mode. Playback checks the level content hash, simulation and observation versions, dependency versions, timing, Python version, and platform. It reports the first divergent state check. Recordings from the shorter tower have a different level hash. The updated bundled summit replay was captured on Linux x86-64 with Python 3.13.18. Generate `summit-local.json` from the action-only route when your build differs.
 
 ## Plug in a controller
 
@@ -87,6 +87,6 @@ Coordinates use positive x to the right and positive y upward. Positions, veloci
 uv run --locked python -m chainclimb benchmark --level tower_01 --environments 8 --steps 1000
 ```
 
-The benchmark steps eight independent environments sequentially in one process and includes observation encoding. The recorded run took 2.60 seconds for 8,000 controller decisions and 32,000 physics ticks, or approximately 3,080 decisions per second. The host used Linux x86-64, an AMD Ryzen 7 7435HS with 16 logical CPUs, and Python 3.13.18.
+The benchmark steps eight independent environments sequentially in one process and includes observation encoding. The recorded run took 4.23 seconds for 8,000 controller decisions and 32,000 physics ticks, or approximately 1,891 decisions per second. The host used Linux x86-64, an AMD Ryzen 7 7435HS with 16 logical CPUs, and Python 3.13.18.
 
 The test suite verifies the lab catch, ledge swing and corner release, the tower summit through the action API and Pygame key events, and first-divergence reporting for modified recordings.

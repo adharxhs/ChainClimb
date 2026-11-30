@@ -15,6 +15,15 @@ def summit_actions():
         (23, 1, 1, (0, 1)), (25, 1, 1, (0, 1)), (20, 0, 1, (1,)),
         (10, 1, 1, ()), (15, 1, 1, (0, 1)),
     )
+    # Run-ups for the upper terraces, in traversal order. Each is followed
+    # by a synchronized jump and a landing on the next terrace.
+    run_ups = (20, 4, 8, 11, 0, 6, 0, 10, 5, 0, 10, 10, 5, 5, 5, 16, 4, 6)
+    for run_up in run_ups:
+        if run_up:
+            phases += ((run_up, 1, 1, ()),)
+        phases += ((25, 1, 1, (0, 1)),)
+    phases += ((2, 1, 1, ()),)
+
     for count, left, right, jump in phases:
         for index in range(count):
             yield Action(left, index == 0 and 0 in jump), Action(right, index == 0 and 1 in jump)
