@@ -88,4 +88,4 @@ def test_tower_03_requires_held_jumps_and_has_a_verified_summit():
                 break
         assert terminated
         assert [event.kind for event in events] == ["summit"]
-        assert checkpoints == [0, 1, 2]
+        assert checkpoints == [0, 1, 2, 3]

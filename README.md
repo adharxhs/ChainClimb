@@ -13,6 +13,7 @@ uv run --locked python -m chainclimb play --level tower_01 --practice
 uv run --locked python -m chainclimb play --level lab
 uv run --locked python -m chainclimb play --level tower_02
 uv run --locked python -m chainclimb play --level tower_03 --practice
+uv run --locked python -m chainclimb play --level relay
 uv run --locked --extra test pytest -q --cov=chainclimb
 ```
 
@@ -22,7 +23,9 @@ uv run --locked --extra test pytest -q --cov=chainclimb
 
 For the projecting corner in `tower_01`, let the lead climber go past the lip while the other stops on top. Once the chain is holding the pair, the upper climber can hop as both move back toward the small ledge below the lip. Then reverse toward the broad recovery platform to clear the corner.
 
-**Tower 03** climbs 767 world units in 13 jumps. Its ledges rise 47–66 units, and its gaps span up to 70 units. Close the distance between the climbers before takeoff, then hold both jump keys through the most demanding crossings. Practice mode provides three checkpoints.
+**Tower 03** climbs 767 world units in 13 jumps. Its ledges rise 47–66 units, and its gaps span up to 70 units. Close the distance between the climbers before takeoff, then hold both jump keys through the most demanding crossings. Before the summit, one climber must stop on the teal plate while the other holds right against the amber gate for 10 consecutive decisions (about a third of a second). Either climber can take either role. Once the gate opens, both must proceed to the summit. Practice mode provides four checkpoints, including one just before the gate.
+
+Use `level="relay"` to train on the same gate interaction in a short flat room. `info["gate_progress"]` reports the current consecutive decision count, and `gate_open` events identify the climber who held the plate.
 
 ## Record and replay
 
@@ -71,7 +74,7 @@ with ChainClimb(level="tower_01", render_mode=None) as env:
 
 Each decision advances four fixed physics ticks at 120 Hz. Headless calls run without UI or real-time pacing. Moves are `-1`, `0`, or `1`. Jump triggers on a rising edge while grounded. Keeping `jump=True` during ascent adds lift for up to 28 physics ticks after takeoff. Releasing ends the extra lift for that jump. A grounded player moving against a taut chain gets additional horizontal acceleration when their partner is airborne. The chain transmits that force to the partner. Each step returns an ordered event tuple, including a player slot for a jump event. Summit and fall end evaluation episodes with `terminated`. The decision limit ends them with `truncated`. The built-in layouts are static, so a seed is retained for reproducibility metadata and does not change the terrain or spawn positions.
 
-The two slots share observation version 1. Its fields are ordered as follows.
+The two slots share observation version 2. Its fields are ordered as follows.
 
 1. Own velocity in world units per second.
 2. Grounded state.
@@ -81,7 +84,7 @@ The two slots share observation version 1. Its fields are ordered as follows.
 6. Partner grounded state.
 7. Unit vector toward the first attached link.
 8. Pull estimate from the attached joint's impulse divided by the physics timestep.
-9. A 7×7 terrain grid sampled every 24 world units around the player's center. Rows run top to bottom and columns run left to right. Values are 0 for empty space or outside the layout, 1 for solid terrain, 2 for a checkpoint, and 3 for the summit.
+9. A 7×7 terrain grid sampled every 24 world units around the player's center. Rows run top to bottom and columns run left to right. Values are 0 for empty space or outside the layout, 1 for solid terrain, 2 for a checkpoint, 3 for the summit, 4 for the gate plate, 5 for the approach, and 6 for the closed barrier. Gate markers disappear once it opens.
 
 Coordinates use positive x to the right and positive y upward. Positions, velocities, and pull are unnormalized. World-space transforms and contact points are available through `debug_state()`. Rewards and training can be implemented outside the environment using step events and observations.
 

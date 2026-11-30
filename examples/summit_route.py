@@ -42,7 +42,9 @@ def tower_03_actions():
         yield from (moves,) * run_up
         yield from (held_jump,) * 9
         yield from (moves,) * (landing - 9)
-    yield from (moves,) * 9
+    yield from (moves,) * 13
+    yield from ((Action(), Action(1)),) * 20
+    yield from (moves,) * 23
 
 
 def main():

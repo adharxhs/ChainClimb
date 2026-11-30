@@ -5,12 +5,17 @@ import pygame
 
 from .controllers import RecordedController, resolve_actions
 from .replay import Recorder, outcome
-from .simulation import Action, GRID_CELL, GRID_RADIUS, PHYSICS_DT, PLAYER_RADIUS, TICKS_PER_STEP
+from .simulation import (
+    Action, GATE_HOLD_STEPS, GRID_CELL, GRID_RADIUS, PHYSICS_DT, PLAYER_RADIUS, TICKS_PER_STEP,
+)
 
 
 DECISION_DT = PHYSICS_DT * TICKS_PER_STEP
 PLAYER_COLORS = ((255, 177, 100), (107, 220, 206))
-GRID_COLORS = ((25, 41, 53), (124, 142, 153), (114, 152, 223), (236, 189, 93))
+GRID_COLORS = (
+    (25, 41, 53), (124, 142, 153), (114, 152, 223), (236, 189, 93),
+    (107, 220, 206), (255, 177, 100), (197, 112, 74),
+)
 KEYS = ((pygame.K_a, pygame.K_d, pygame.K_w),
         (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP))
 STATUS = {
@@ -150,6 +155,19 @@ class LocalGame:
             pygame.draw.rect(surface, color, box(region), 2, border_radius=4)
         if self.env.summit:
             pygame.draw.rect(surface, GRID_COLORS[3], box(self.env.summit), 3, border_radius=4)
+        if self.env.gate and not state["gate_open"]:
+            barrier = box(self.env.gate["barrier"])
+            if barrier.right >= 0 and barrier.left <= width:
+                plate = box(self.env.gate["plate"])
+                approach = box(self.env.gate["approach"])
+                pygame.draw.rect(surface, GRID_COLORS[6], barrier)
+                pygame.draw.rect(surface, GRID_COLORS[4], plate, 2, border_radius=4)
+                pygame.draw.rect(surface, GRID_COLORS[5], approach, 2, border_radius=4)
+                charge_width = round(plate.width * state["gate_progress"] / GATE_HOLD_STEPS)
+                pygame.draw.rect(surface, GRID_COLORS[4],
+                                 (plate.left, plate.bottom - 4, charge_width, 4))
+                self._text(surface, "One waits on the plate. The other pushes at the gate.",
+                           (width // 2, 118), self.font, centered=True)
         for start, end in state["link_segments"]:
             a, b = point(*start), point(*end)
             pygame.draw.line(surface, (28, 35, 42), a, b, max(3, round(6 * scale)))
