@@ -253,12 +253,22 @@ class ChainClimb:
         def snapshot(body):
             return (*body.position, *body.velocity, body.angle, body.angular_velocity)
 
+        contacts = []
+        for link in self._links:
+            def record(arbiter):
+                terrain_first = arbiter.shapes[0].collision_type == TERRAIN
+                contacts.extend(tuple(point.point_a if terrain_first else point.point_b)
+                                for point in arbiter.contact_point_set.points)
+
+            link.each_arbiter(record)
+
         return {
             "players": tuple(map(snapshot, self._players)),
             "links": tuple(map(snapshot, self._links)),
             "grounded": self._grounded,
             "previous_jump": self._last_jump,
             "chain_pull": self._pull,
+            "chain_contacts": tuple(sorted(contacts)),
             "finished": self._finished,
             **self._info(),
         }
