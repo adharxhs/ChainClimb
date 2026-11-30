@@ -1,0 +1,62 @@
+from dataclasses import fields
+
+from chainclimb import Action, ChainClimb
+from examples.summit_route import summit_actions
+
+
+def test_tower_summit_and_checkpoints_through_normal_actions():
+    with ChainClimb("tower_01") as env:
+        env.reset(seed=42)
+        checkpoint_steps = []
+        saw_corner_contact = False
+        for index, actions in enumerate(summit_actions(), 1):
+            _, events, terminated, truncated, info = env.step(actions)
+            assert not truncated
+            if any(event.kind == "checkpoint" for event in events):
+                checkpoint_steps.append(info["checkpoint"])
+            if index == 200:
+                saw_corner_contact = (115.0, 70.0) in env.debug_state()["chain_contacts"]
+            if terminated:
+                assert index == 381
+                assert [event.kind for event in events] == ["summit"]
+                break
+        else:
+            raise AssertionError("summit was not reached")
+        assert saw_corner_contact
+        assert checkpoint_steps == [0, 1, 2]
+
+
+def test_checkpoint_requires_both_players_and_practice_respawns():
+    with ChainClimb("tower_01", practice=True) as env:
+        env.reset(seed=42)
+        assert env.restart_checkpoint()[1]["checkpoint"] == -1
+        route = iter(summit_actions())
+        for _ in range(63):
+            _, _, _, _, info = env.step(next(route))
+        assert info["checkpoint"] == -1
+        for _ in range(16):
+            _, _, _, _, info = env.step(next(route))
+        assert info["checkpoint"] == 0
+        observations, info = env.restart_checkpoint()
+        assert info["checkpoint"] == 0
+        assert info["steps"] == 0
+        assert [player[:2] for player in env.debug_state()["players"]] == [
+            (-333, 39), (-273, 39),
+        ]
+        assert not any(observation.previous_jump for observation in observations)
+        assert env.reset(seed=42)[1]["checkpoint"] == -1
+
+
+def test_observation_schema_across_levels_and_players():
+    expected = (
+        "velocity", "grounded", "previous_jump", "partner_position", "partner_velocity",
+        "partner_grounded", "chain_direction", "chain_pull", "terrain",
+    )
+    for layout in ("lab", "tower_01", "tower_02"):
+        with ChainClimb(layout) as env:
+            initial, _ = env.reset()
+            later, *_ = env.step((Action(1), Action()))
+            for observation in (*initial, *later, *env.reset()[0]):
+                assert tuple(field.name for field in fields(observation)) == expected
+                assert len(observation.terrain) == 7
+                assert all(len(row) == 7 for row in observation.terrain)
