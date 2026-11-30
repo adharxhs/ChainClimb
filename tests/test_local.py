@@ -4,6 +4,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pygame
+import pytest
 
 from chainclimb import Action, ChainClimb
 from chainclimb.benchmark import benchmark
@@ -90,5 +91,34 @@ def test_full_tower_through_pygame_key_events():
                 assert game.actions == actions
             assert game.result == "summit"
             assert game.recorder.finish().outcome == "summit"
+    finally:
+        pygame.font.quit()
+
+
+@pytest.mark.parametrize("slot", [0, 1])
+def test_keyboard_jump_hold_adds_clear_height_with_idle_partner(slot):
+    from chainclimb.local import DECISION_DT, KEYS
+
+    def peak(held_steps):
+        with ChainClimb("tower_01") as env:
+            game = LocalGame(env)
+            for _ in range(15):
+                game.advance(DECISION_DT)
+            jump_key = KEYS[slot][2]
+            key(game, pygame.KEYDOWN, jump_key)
+            heights = []
+            for index in range(60):
+                if index == held_steps:
+                    key(game, pygame.KEYUP, jump_key)
+                game.advance(DECISION_DT)
+                heights.append(env.debug_state()["players"][slot][1])
+            return max(heights)
+
+    pygame.font.init()
+    try:
+        tap, short_hold, full_hold = (peak(steps) for steps in (1, 4, 10))
+        assert tap + 8 < short_hold
+        assert tap + 20 < full_hold
+        assert short_hold < full_hold
     finally:
         pygame.font.quit()

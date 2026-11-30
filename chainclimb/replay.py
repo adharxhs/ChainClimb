@@ -12,7 +12,7 @@ from .simulation import Action, ChainClimb, OBSERVATION_VERSION, PHYSICS_DT, TIC
 
 
 FORMAT_VERSION = 1
-SIMULATION_VERSION = 2
+SIMULATION_VERSION = 3
 
 
 class ReplayError(ValueError):
