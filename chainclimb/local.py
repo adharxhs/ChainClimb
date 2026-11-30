@@ -1,6 +1,9 @@
 """Pygame front end. Wall-clock timing is confined to this module."""
 
 
+from functools import lru_cache
+from pathlib import Path
+
 import pygame
 
 from .controllers import RecordedController, resolve_actions
@@ -8,6 +11,28 @@ from .replay import Recorder, outcome
 from .simulation import (
     Action, GATE_HOLD_STEPS, GRID_CELL, GRID_RADIUS, PHYSICS_DT, PLAYER_RADIUS, TICKS_PER_STEP,
 )
+
+
+ART_DIR = Path(__file__).with_name("assets") / "cableway"
+
+
+class CablewayArt:
+    def __init__(self, level):
+        self.backdrop = pygame.image.load(ART_DIR / "mountain-cableway.jpg")
+        self.players = tuple(pygame.image.load(ART_DIR / f"{color}-bot.png")
+                             for color in ("amber", "teal"))
+        material = "concrete-ledge" if level in ("tower_01", "lab") else "steel-catwalk"
+        self.platform = pygame.image.load(ART_DIR / f"{material}.png")
+        self.gate = pygame.image.load(ART_DIR / "safety-gate.png")
+        self.background = lru_cache(maxsize=1)(self._background)
+        self.scaled = lru_cache(maxsize=64)(pygame.transform.smoothscale)
+
+    def _background(self, width, height):
+        # Overscan leaves room for slow camera motion.
+        scale = max((width + 96) / self.backdrop.get_width(),
+                    (height + 48) / self.backdrop.get_height())
+        size = tuple(round(dimension * scale) for dimension in self.backdrop.get_size())
+        return pygame.transform.smoothscale(self.backdrop, size)
 
 
 DECISION_DT = PHYSICS_DT * TICKS_PER_STEP
@@ -31,6 +56,7 @@ class LocalGame:
         self.env = env
         self.sources = sources
         self.seed = seed
+        self.art = CablewayArt(env.level)
         self.record = record
         self.replay = replay
         self.running = True
@@ -134,20 +160,25 @@ class LocalGame:
             end_x, end_y = point(right, bottom)
             return pygame.Rect(x, y, end_x - x, end_y - y)
 
-        surface.fill((15, 26, 38))
-        for depth, color in enumerate(((23, 36, 50), (29, 45, 58), (36, 55, 67))):
-            shift = (round(center_x * (0.16 + depth * 0.11)) % 235)
-            baseline = height * 0.61 + depth * 70 + (center_y % 120) * 0.14
-            ridge = [(-240, height)]
-            for index in range(-1, width // 235 + 3):
-                x = index * 235 - shift
-                ridge.extend(((x, baseline + 55), (x + 120, baseline - 105 + depth * 19)))
-            ridge.append((width + 250, height))
-            pygame.draw.polygon(surface, color, ridge)
+        backdrop = self.art.background(width, height)
+        offset_x = round(44 * center_x / (abs(center_x) + 420))
+        offset_y = round(20 * center_y / (abs(center_y) + 240))
+        surface.blit(backdrop, ((width - backdrop.get_width()) // 2 - offset_x,
+                                (height - backdrop.get_height()) // 2 + offset_y))
+        viewport = surface.get_rect()
         for terrain in self.env.terrain:
             rect = box(terrain)
-            pygame.draw.rect(surface, (60, 72, 79), rect)
-            pygame.draw.line(surface, (132, 151, 151), rect.topleft, rect.topright, 2)
+            visible = rect.clip(viewport)
+            if not visible:
+                continue
+            pygame.draw.rect(surface, (43, 48, 50), visible)
+            panel_height = min(rect.height, round(66 * scale))
+            panel = self.art.scaled(self.art.platform, (max(1, round(320 * scale)), panel_height))
+            first = rect.left + ((visible.left - rect.left) // panel.get_width()) * panel.get_width()
+            for x in range(first, visible.right, panel.get_width()):
+                panel_width = min(panel.get_width(), rect.right - x)
+                surface.blit(panel, (x, rect.top), (0, 0, panel_width, panel_height))
+            pygame.draw.line(surface, (207, 208, 184), rect.topleft, rect.topright, 2)
             if self.debug:
                 pygame.draw.rect(surface, (129, 206, 162), rect, 1)
         for index, region in enumerate(self.env.checkpoints):
@@ -157,10 +188,17 @@ class LocalGame:
             pygame.draw.rect(surface, GRID_COLORS[3], box(self.env.summit), 3, border_radius=4)
         for index, gate in enumerate(self.env.closed_gates):
             barrier = box(gate["barrier"])
-            if barrier.right >= 0 and barrier.left <= width:
+            if barrier.colliderect(viewport):
                 plate = box(gate["plate"])
                 approach = box(gate["approach"])
-                pygame.draw.rect(surface, GRID_COLORS[6], barrier)
+                pygame.draw.rect(surface, (74, 55, 41), barrier)
+                panel_height = min(barrier.height, max(1, round(barrier.width * 2.4)))
+                panel = self.art.scaled(self.art.gate, (barrier.width, panel_height))
+                for y in range(barrier.top, barrier.bottom, panel_height):
+                    surface.blit(panel, (barrier.left, y),
+                                 (0, 0, barrier.width, min(panel_height, barrier.bottom - y)))
+                if self.debug:
+                    pygame.draw.rect(surface, GRID_COLORS[6], barrier, 1)
                 pygame.draw.rect(surface, GRID_COLORS[4], plate, 2, border_radius=4)
                 pygame.draw.rect(surface, GRID_COLORS[5], approach, 2, border_radius=4)
                 if index == 0:
@@ -168,8 +206,12 @@ class LocalGame:
                     pygame.draw.rect(surface, GRID_COLORS[4],
                                      (plate.left, plate.bottom - 4, round(plate.width * progress), 4))
                     instruction = "jumps" if gate.get("jump") else "pushes"
-                    self._text(surface, f"One waits on the plate. The other {instruction} at the gate.",
-                               (width // 2, 118), self.font, centered=True)
+                    label = f"One waits on the plate. The other {instruction} at the gate."
+                    label_width, label_height = self.font.size(label)
+                    hint = pygame.Rect(0, 0, label_width + 24, label_height + 12)
+                    hint.center = (width // 2, 118)
+                    pygame.draw.rect(surface, (14, 24, 33), hint, border_radius=6)
+                    self._text(surface, label, hint.center, self.font, centered=True)
         for start, end in state["link_segments"]:
             a, b = point(*start), point(*end)
             pygame.draw.line(surface, (28, 35, 42), a, b, max(3, round(6 * scale)))
@@ -187,17 +229,18 @@ class LocalGame:
                         )
         centers = tuple(point(*player[:2]) for player in players)
         radius = max(1, round(PLAYER_RADIUS * scale))
-        for index, center in enumerate(centers):
-            pygame.draw.circle(surface, (24, 31, 39), center, radius + 2)
-            pygame.draw.circle(surface, PLAYER_COLORS[index], center, radius)
-            pygame.draw.circle(surface, (248, 244, 226), (center[0], center[1] - 3), radius // 2, 2)
         overlap = dx * dx + dy * dy < (2 * PLAYER_RADIUS) ** 2
         for index, center in enumerate(centers):
-            marker = (center[0] + (2 * index - 1) * (radius + 10), center[1]) if overlap else center
-            if overlap:
+            sprite = self.art.scaled(self.art.players[index], (2 * radius, 2 * radius))
+            surface.blit(sprite, sprite.get_rect(center=center))
+            if self.debug:
+                pygame.draw.circle(surface, PLAYER_COLORS[index], center, radius, 1)
+        if overlap or self.debug:
+            for index, center in enumerate(centers):
+                marker = (center[0] + (2 * index - 1) * (radius + 10), center[1] - radius)
                 pygame.draw.circle(surface, (14, 24, 33), marker, 10)
-            self._text(surface, str(index + 1), marker, self.small,
-                       color=PLAYER_COLORS[index] if overlap else (24, 31, 39), centered=True)
+                self._text(surface, str(index + 1), marker, self.small,
+                           color=PLAYER_COLORS[index], centered=True)
 
         pygame.draw.rect(surface, (14, 24, 33), (0, 0, width, 44))
         self._text(surface, "CHAINCLIMB", (18, 12), self.title_font)

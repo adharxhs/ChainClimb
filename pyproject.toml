@@ -15,7 +15,7 @@ test = ["pytest==8.4.2", "pytest-cov==7.0.0"]
 include = ["chainclimb*"]
 
 [tool.setuptools.package-data]
-chainclimb = ["levels/*.json"]
+chainclimb = ["levels/*.json", "assets/cableway/*.png", "assets/cableway/*.jpg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
