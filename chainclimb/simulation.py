@@ -15,6 +15,12 @@ TICKS_PER_STEP = 4
 PLAYER_RADIUS = 14
 RUN_SPEED = 150
 JUMP_SPEED = 285
+JUMP_HOLD_TICKS = 28
+JUMP_HOLD_ACCELERATION = 460
+GROUND_ACCELERATION = 1600
+AIR_ACCELERATION = 680
+PULL_ASSIST_ACCELERATION = 1200
+PULL_ASSIST_TENSION = 750
 TERRAIN = 1
 OBSERVATION_VERSION = 1
 GRID_RADIUS = 3
@@ -109,6 +115,7 @@ class ChainClimb:
         self._steps = 0
         self._finished = False
         self._last_jump = (False, False)
+        self._jump_hold = [0, 0]
         self._grounded = (False, False)
         self._pull = (0.0, 0.0)
         self._space = pymunk.Space()
@@ -172,17 +179,19 @@ class ChainClimb:
         if len(actions) != 2 or any(not isinstance(action, Action) for action in actions):
             raise ValueError("provide one Action per player")
         events = []
+        launched = [False, False]
         for slot, (player, action) in enumerate(zip(self._players, actions)):
             if action.jump and not self._last_jump[slot] and self._grounded[slot]:
                 player.velocity = (player.velocity.x, JUMP_SPEED)
+                self._jump_hold[slot] = JUMP_HOLD_TICKS
+                launched[slot] = True
                 events.append(Event("jump", slot))
+            elif not action.jump:
+                self._jump_hold[slot] = 0
         self._last_jump = tuple(action.jump for action in actions)
         for _ in range(TICKS_PER_STEP):
             for slot, (player, action) in enumerate(zip(self._players, actions)):
-                acceleration = 1600 if self._grounded[slot] else 680
-                delta = action.move * RUN_SPEED - player.velocity.x
-                limit = acceleration * PHYSICS_DT
-                player.velocity += (max(-limit, min(delta, limit)), 0)
+                self._drive_player(slot, player, action, launched[slot])
             self._space.step(PHYSICS_DT)
             self._grounded = tuple(self._on_ground(player) for player in self._players)
         self._pull = tuple(self._joints[index].impulse / PHYSICS_DT for index in (0, -1))
@@ -203,6 +212,29 @@ class ChainClimb:
             events.append(Event("time_limit"))
         self._finished = terminated or truncated
         return self._observations(), tuple(events), terminated, truncated, self._info()
+
+    def _drive_player(self, slot, player, action, launched):
+        grounded = self._grounded[slot]
+        acceleration = GROUND_ACCELERATION if grounded else AIR_ACCELERATION
+        if grounded and not launched and action.move and not self._grounded[1 - slot]:
+            link = self._links[0 if slot == 0 else -1]
+            direction = (link.position - player.position).normalized()
+            joint = self._joints[0 if slot == 0 else -1]
+            opposing_pull = -action.move * direction.x * joint.impulse / PHYSICS_DT
+            if opposing_pull > PULL_ASSIST_TENSION:
+                acceleration += min(PULL_ASSIST_ACCELERATION, opposing_pull - PULL_ASSIST_TENSION)
+
+        lift = 0
+        if self._jump_hold[slot] and not launched:
+            if grounded or player.velocity.y <= 0:
+                self._jump_hold[slot] = 0
+            else:
+                lift = JUMP_HOLD_ACCELERATION * PHYSICS_DT
+                self._jump_hold[slot] -= 1
+
+        delta = action.move * RUN_SPEED - player.velocity.x
+        limit = acceleration * PHYSICS_DT
+        player.velocity += (max(-limit, min(delta, limit)), lift)
 
     def _both_inside(self, rect):
         return all(contains(rect, body.position) for body in self._players)
@@ -285,6 +317,7 @@ class ChainClimb:
             "link_segments": tuple(segments),
             "grounded": self._grounded,
             "previous_jump": self._last_jump,
+            "jump_hold_ticks": tuple(self._jump_hold),
             "chain_pull": self._pull,
             "chain_contacts": tuple(sorted(contacts)),
             "finished": self._finished,

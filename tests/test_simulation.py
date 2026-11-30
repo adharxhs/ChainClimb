@@ -131,14 +131,52 @@ def test_lab_swing_and_corner_release():
             observations, _, terminated, truncated, _ = env.step(actions)
             assert not (terminated or truncated)
             state = env.debug_state()
-            if index == 64:
+            if index == 49:
                 assert observations[0].grounded and not observations[1].grounded
                 assert any(abs(x - 115) < 1 and abs(y) < 1
                            for x, y in state["chain_contacts"])
-            if index == 88:
+            if index == 75:
                 assert observations[1].grounded
                 assert 40 < state["players"][1][0] < 103
                 assert state["players"][1][1] == pytest.approx(-62, abs=1)
         assert all(observation.grounded for observation in observations)
         assert min(link[0] for link in state["links"]) > 165
         assert all(x > 165 for x, _ in state["chain_contacts"])
+
+
+def test_jump_height_increases_with_hold_duration():
+    def peak(held_steps):
+        with ChainClimb("lab") as env:
+            for _ in range(15):
+                env.step(IDLE)
+            heights = []
+            for step in range(60):
+                jump = Action(jump=step < held_steps)
+                env.step((jump, jump))
+                heights.append(env.debug_state()["players"][0][1])
+            return max(heights)
+
+    tap, short_hold, long_hold = (peak(duration) for duration in (1, 4, 10))
+    assert tap + 4 < short_hold < long_hold
+    assert long_hold == peak(60)
+
+
+def test_grounded_player_can_pull_an_idle_partner_back_from_a_fall():
+    fixture = lab_fixture("catch")
+    with ChainClimb("lab") as env:
+        env.reset(seed=fixture["seed"])
+        for index, actions in enumerate(fixture_actions(fixture), 1):
+            observations, *_ = env.step(actions)
+            if index == 75:
+                break
+        assert observations[0].grounded and not observations[1].grounded
+        before = env.debug_state()["players"][1][:2]
+        assert before[1] < -60
+
+        for _ in range(90):
+            observations, _, terminated, truncated, _ = env.step((Action(-1), Action()))
+            assert not (terminated or truncated)
+        after = env.debug_state()["players"][1][:2]
+        assert observations[1].grounded
+        assert after[0] < before[0] - 80
+        assert after[1] == pytest.approx(14, abs=1)

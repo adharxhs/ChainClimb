@@ -15,7 +15,7 @@ uv run --locked python -m chainclimb play --level tower_02
 uv run --locked --extra test pytest -q --cov=chainclimb
 ```
 
-- **Player 1** uses A and D to move and W to jump. **Player 2** uses Left and Right to move and Up to jump.
+- **Player 1** uses A and D to move and W to jump. **Player 2** uses Left and Right to move and Up to jump. Tap for a short jump or hold for extra height. When your partner is hanging, move away from the taut chain while grounded to pull them toward you.
 - **P** pauses. **N** advances one decision while paused. **F1** shows collision geometry, chain contacts, each controller's last action, and the exact observation used by a controller, with numeric values rounded for display.
 - **R** restarts the level, and **Esc** closes the game. In explicit practice mode, **C** starts a fresh attempt at the most recent qualified checkpoint. A full restart clears checkpoints. Both players must enter a checkpoint or summit region to qualify.
 
@@ -31,7 +31,7 @@ uv run --locked python -m chainclimb replay examples/tower_01_summit.json
 uv run --locked python -m examples.summit_route summit-local.json
 ```
 
-A recording saves when the window closes. Restarting while recording starts a new take. Recording uses evaluation mode. Playback checks the level content hash, simulation and observation versions, dependency versions, timing, Python version, and platform. It reports the first divergent state check. Recordings from the shorter tower have a different level hash. The updated bundled summit replay was captured on Linux x86-64 with Python 3.13.18. Generate `summit-local.json` from the action-only route when your build differs.
+A recording saves when the window closes. Restarting while recording starts a new take. Recording uses evaluation mode. Playback checks the level content hash, simulation and observation versions, dependency versions, timing, Python version, and platform. It reports the first divergent state check. Recordings from older layouts or physics versions require the original build. The updated bundled summit replay was captured on Linux x86-64 with Python 3.13.18. Generate `summit-local.json` from the action-only route when your build differs.
 
 ## Plug in a controller
 
@@ -65,7 +65,7 @@ with ChainClimb(level="tower_01", render_mode=None) as env:
     ))
 ```
 
-Each decision advances four fixed physics ticks at 120 Hz. Headless calls run without UI or real-time pacing. Moves are `-1`, `0`, or `1`. Jump triggers on a rising edge while grounded. Each step returns an ordered event tuple, including a player slot for a jump event. Summit and fall end evaluation episodes with `terminated`. The decision limit ends them with `truncated`. The built-in layouts are static, so a seed is retained for reproducibility metadata and does not change the terrain or spawn positions.
+Each decision advances four fixed physics ticks at 120 Hz. Headless calls run without UI or real-time pacing. Moves are `-1`, `0`, or `1`. Jump triggers on a rising edge while grounded. Keeping `jump=True` during ascent adds lift for up to 28 physics ticks after takeoff. Releasing ends the extra lift for that jump. A grounded player moving against a taut chain gets additional horizontal acceleration when their partner is airborne. The chain transmits that force to the partner. Each step returns an ordered event tuple, including a player slot for a jump event. Summit and fall end evaluation episodes with `terminated`. The decision limit ends them with `truncated`. The built-in layouts are static, so a seed is retained for reproducibility metadata and does not change the terrain or spawn positions.
 
 The two slots share observation version 1. Its fields are ordered as follows.
 
