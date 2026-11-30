@@ -9,6 +9,8 @@ import re
 
 import pymunk
 
+from .endless import EndlessTower
+
 
 PHYSICS_DT = 1 / 120
 TICKS_PER_STEP = 4
@@ -66,10 +68,10 @@ def contains(rect, point):
 
 
 class ChainClimb:
-    def __init__(self, level="lab", render_mode=None, *, max_steps=3600, practice=False):
+    def __init__(self, level="lab", render_mode=None, *, max_steps=None, practice=False):
         if render_mode is not None:
             raise ValueError("The simulation currently supports render_mode=None")
-        if type(max_steps) is not int or max_steps < 1:
+        if max_steps is not None and (type(max_steps) is not int or max_steps < 1):
             raise ValueError("max_steps must be a positive integer")
         if not re.fullmatch(r"[a-z][a-z0-9_]*", level):
             raise ValueError("invalid level ID")
@@ -81,8 +83,9 @@ class ChainClimb:
         data = json.loads(raw)
         self.level = level
         self.level_hash = sha256(raw).hexdigest()
-        self.max_steps = max_steps
-        self.terrain = tuple(map(tuple, data["terrain"]))
+        self.endless = data.get("endless", False)
+        self.max_steps = max_steps if self.endless or max_steps is not None else 3600
+        self._base_terrain = tuple(map(tuple, data["terrain"]))
         self.spawns = tuple(map(tuple, data["spawn"]))
         self.fall_y = data["fall_y"]
         self.checkpoints = tuple(map(tuple, data.get("checkpoints", ())))
@@ -125,8 +128,15 @@ class ChainClimb:
         self._space = pymunk.Space()
         self._space.gravity = (0, -650)
         self._space.iterations = 40
-        for rect in self.terrain:
-            self._add_terrain(rect)
+        self._course = None
+        self.terrain = self._base_terrain
+        if self.endless:
+            self._course = EndlessTower(self._seed, self._base_terrain[0], min(x for x, _ in spawn))
+            self._course_shapes = {}
+            self._stream_terrain(*sorted(x for x, _ in spawn))
+        else:
+            for rect in self.terrain:
+                self._add_terrain(rect)
         self._gate_progress = 0
         self._cleared_gates = cleared_gates
         self._gate_shapes = tuple(self._add_terrain(gate["barrier"])
@@ -134,6 +144,16 @@ class ChainClimb:
         self._players = tuple(self._make_player(position) for position in spawn)
         self._links, self._joints = self._make_chain()
         return self._observations(), self._info()
+
+    def _stream_terrain(self, trailing_x, leading_x):
+        added, retired, sections = self._course.advance(trailing_x, leading_x)
+        for rect in retired:
+            self._space.remove(self._course_shapes.pop(rect))
+        for rect in added:
+            self._course_shapes[rect] = self._add_terrain(rect)
+        if added or retired:
+            self.terrain = tuple(self._course_shapes)
+        return sections
 
     def _add_terrain(self, rect):
         left, bottom, right, top = rect
@@ -222,7 +242,12 @@ class ChainClimb:
                 self._checkpoint = index
                 self._checkpoint_gates = self._cleared_gates
                 events.append(Event("checkpoint"))
-        fell = any(player.position.y < self.fall_y for player in self._players)
+        if self._course is None:
+            fell = any(player.position.y < self.fall_y for player in self._players)
+        else:
+            sections = self._stream_terrain(*sorted(player.position.x for player in self._players))
+            events.extend(Event("section") for _ in range(sections))
+            fell = any(self._course.fell(*player.position) for player in self._players)
         summit = (self.summit is not None and self._cleared_gates == len(self.gates)
                   and self._both_inside(self.summit))
         if fell:
@@ -230,7 +255,7 @@ class ChainClimb:
         if summit:
             events.append(Event("summit"))
         terminated = fell or summit
-        truncated = self._steps >= self.max_steps and not terminated
+        truncated = self.max_steps is not None and self._steps >= self.max_steps and not terminated
         if truncated:
             events.append(Event("time_limit"))
         self._finished = terminated or truncated
@@ -338,7 +363,7 @@ class ChainClimb:
         return 0
 
     def _info(self):
-        return {
+        info = {
             "seed": self._seed,
             "steps": self._steps,
             "physics_ticks": self._steps * TICKS_PER_STEP,
@@ -349,6 +374,10 @@ class ChainClimb:
             "gates_cleared": self._cleared_gates,
             "gate_progress": self._gate_progress,
         }
+        if self._course is not None:
+            info["distance"] = self._course.distance
+            info["sections_cleared"] = self._course.sections_cleared
+        return info
 
     def debug_state(self):
         """Return world-space player and link transforms for replay and rendering."""
@@ -379,5 +408,6 @@ class ChainClimb:
             "chain_pull": self._pull,
             "chain_contacts": tuple(sorted(contacts)),
             "finished": self._finished,
+            **({"active_terrain": self.terrain} if self.endless else {}),
             **self._info(),
         }

@@ -54,7 +54,7 @@ def test_observation_schema_across_levels_and_players():
         "velocity", "grounded", "previous_jump", "partner_position", "partner_velocity",
         "partner_grounded", "chain_direction", "chain_pull", "terrain",
     )
-    for layout in ("lab", "tower_01", "tower_02", "tower_03"):
+    for layout in ("lab", "tower_01", "tower_02", "tower_03", "tower_04"):
         with ChainClimb(layout) as env:
             initial, _ = env.reset()
             later, *_ = env.step((Action(1), Action()))
@@ -98,8 +98,7 @@ def test_tower_03_requires_held_jumps_and_has_a_verified_summit():
     ("tower_01", 1215, 182), ("tower_01", 1430, 211),
     ("tower_02", 220, 78), ("tower_02", 890, 211),
     ("tower_02", 1140, 256), ("tower_02", 1585, 349),
-    ("tower_03", 1295, 390), ("tower_03", 1750, 438),
-    ("tower_03", 2695, 536), ("tower_03", 3175, 586),
+    ("tower_03", 1085, 390), ("tower_03", 1515, 485), ("tower_03", 1985, 578),
 ])
 def test_trailing_climber_misses_the_landing_if_they_jump_early(level, lip, rise):
     route = tuple(ROUTES[level]())

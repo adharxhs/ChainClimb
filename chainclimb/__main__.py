@@ -22,7 +22,8 @@ def parser():
     play = commands.add_parser("play", help="launch local co-op")
     play.add_argument("--level", default="tower_01")
     play.add_argument("--seed", type=int, default=42)
-    play.add_argument("--max-steps", type=positive_integer, default=3600)
+    play.add_argument("--max-steps", type=positive_integer,
+                      help="decision limit (default: 3600 for fixed towers, unlimited for tower_04)")
     mode = play.add_mutually_exclusive_group()
     mode.add_argument("--practice", action="store_true")
     mode.add_argument("--record", metavar="PATH")

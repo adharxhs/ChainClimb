@@ -202,6 +202,9 @@ class LocalGame:
         pygame.draw.rect(surface, (14, 24, 33), (0, 0, width, 44))
         self._text(surface, "CHAINCLIMB", (18, 12), self.title_font)
         self._text(surface, self.env.level.replace("_", " ").title(), (187, 15), self.font)
+        if self.env.endless:
+            label = f"Sections {self.info['sections_cleared']}  ·  Distance {self.info['distance']:.0f}"
+            self._text(surface, label, (width // 2, 22), self.font, centered=True)
         if self.env.practice:
             self._text(surface, "Practice", (width - 83, 15), self.font, color=(137, 200, 248))
         elif self.recorder:
