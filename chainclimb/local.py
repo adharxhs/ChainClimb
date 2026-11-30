@@ -34,6 +34,44 @@ class CablewayArt:
         size = tuple(round(dimension * scale) for dimension in self.backdrop.get_size())
         return pygame.transform.smoothscale(self.backdrop, size)
 
+    def draw_background(self, surface, center_x, center_y):
+        width, height = surface.get_size()
+        backdrop = self.background(width, height)
+        offset_x = round(44 * center_x / (abs(center_x) + 420))
+        offset_y = round(20 * center_y / (abs(center_y) + 240))
+        surface.blit(backdrop, ((width - backdrop.get_width()) // 2 - offset_x,
+                                (height - backdrop.get_height()) // 2 + offset_y))
+
+    def draw_platform(self, surface, rect, scale):
+        visible = rect.clip(surface.get_rect())
+        if not visible:
+            return
+        pygame.draw.rect(surface, (43, 48, 50), visible)
+        panel_height = min(rect.height, max(1, round(66 * scale)))
+        panel_width = max(1, round(320 * scale))
+        panel = self.scaled(self.platform, (panel_width, panel_height))
+        first = rect.left + ((visible.left - rect.left) // panel_width) * panel_width
+        for x in range(first, visible.right, panel_width):
+            surface.blit(panel, (x, rect.top),
+                         (0, 0, min(panel_width, rect.right - x), panel_height))
+        pygame.draw.line(surface, (207, 208, 184), rect.topleft, rect.topright, 2)
+
+    def draw_gate(self, surface, rect):
+        visible = rect.clip(surface.get_rect())
+        if not visible:
+            return
+        pygame.draw.rect(surface, (74, 55, 41), visible)
+        panel_height = min(rect.height, max(1, round(rect.width * 2.4)))
+        panel = self.scaled(self.gate, (rect.width, panel_height))
+        first = rect.top + ((visible.top - rect.top) // panel_height) * panel_height
+        for y in range(first, visible.bottom, panel_height):
+            surface.blit(panel, (rect.left, y),
+                         (0, 0, rect.width, min(panel_height, rect.bottom - y)))
+
+    def draw_player(self, surface, index, center, radius):
+        sprite = self.scaled(self.players[index], (2 * radius, 2 * radius))
+        surface.blit(sprite, sprite.get_rect(center=center))
+
 
 DECISION_DT = PHYSICS_DT * TICKS_PER_STEP
 PLAYER_COLORS = ((255, 177, 100), (107, 220, 206))
@@ -160,26 +198,12 @@ class LocalGame:
             end_x, end_y = point(right, bottom)
             return pygame.Rect(x, y, end_x - x, end_y - y)
 
-        backdrop = self.art.background(width, height)
-        offset_x = round(44 * center_x / (abs(center_x) + 420))
-        offset_y = round(20 * center_y / (abs(center_y) + 240))
-        surface.blit(backdrop, ((width - backdrop.get_width()) // 2 - offset_x,
-                                (height - backdrop.get_height()) // 2 + offset_y))
+        self.art.draw_background(surface, center_x, center_y)
         viewport = surface.get_rect()
         for terrain in self.env.terrain:
             rect = box(terrain)
-            visible = rect.clip(viewport)
-            if not visible:
-                continue
-            pygame.draw.rect(surface, (43, 48, 50), visible)
-            panel_height = min(rect.height, round(66 * scale))
-            panel = self.art.scaled(self.art.platform, (max(1, round(320 * scale)), panel_height))
-            first = rect.left + ((visible.left - rect.left) // panel.get_width()) * panel.get_width()
-            for x in range(first, visible.right, panel.get_width()):
-                panel_width = min(panel.get_width(), rect.right - x)
-                surface.blit(panel, (x, rect.top), (0, 0, panel_width, panel_height))
-            pygame.draw.line(surface, (207, 208, 184), rect.topleft, rect.topright, 2)
-            if self.debug:
+            self.art.draw_platform(surface, rect, scale)
+            if self.debug and rect.colliderect(viewport):
                 pygame.draw.rect(surface, (129, 206, 162), rect, 1)
         for index, region in enumerate(self.env.checkpoints):
             color = (137, 200, 248) if self.info["checkpoint"] >= index else (78, 119, 163)
@@ -191,12 +215,7 @@ class LocalGame:
             if barrier.colliderect(viewport):
                 plate = box(gate["plate"])
                 approach = box(gate["approach"])
-                pygame.draw.rect(surface, (74, 55, 41), barrier)
-                panel_height = min(barrier.height, max(1, round(barrier.width * 2.4)))
-                panel = self.art.scaled(self.art.gate, (barrier.width, panel_height))
-                for y in range(barrier.top, barrier.bottom, panel_height):
-                    surface.blit(panel, (barrier.left, y),
-                                 (0, 0, barrier.width, min(panel_height, barrier.bottom - y)))
+                self.art.draw_gate(surface, barrier)
                 if self.debug:
                     pygame.draw.rect(surface, GRID_COLORS[6], barrier, 1)
                 pygame.draw.rect(surface, GRID_COLORS[4], plate, 2, border_radius=4)
@@ -231,8 +250,7 @@ class LocalGame:
         radius = max(1, round(PLAYER_RADIUS * scale))
         overlap = dx * dx + dy * dy < (2 * PLAYER_RADIUS) ** 2
         for index, center in enumerate(centers):
-            sprite = self.art.scaled(self.art.players[index], (2 * radius, 2 * radius))
-            surface.blit(sprite, sprite.get_rect(center=center))
+            self.art.draw_player(surface, index, center, radius)
             if self.debug:
                 pygame.draw.circle(surface, PLAYER_COLORS[index], center, radius, 1)
         if overlap or self.debug:

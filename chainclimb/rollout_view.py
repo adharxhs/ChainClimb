@@ -7,8 +7,8 @@ from time import perf_counter
 import pygame
 
 from .batch import RolloutBatch
-from .local import PLAYER_COLORS
-from .simulation import Action
+from .local import CablewayArt
+from .simulation import PLAYER_RADIUS, Action
 
 
 def demo_policy(seed):
@@ -27,7 +27,7 @@ def format_progress(value, endless):
     return f"{value:,.0f} u" if endless else f"{value:.0%}"
 
 
-def draw_tile(surface, slot, index, font):
+def draw_tile(surface, slot, index, font, art):
     width, height = surface.get_size()
     state = slot.env.debug_state()
     players = state["players"]
@@ -44,19 +44,18 @@ def draw_tile(surface, slot, index, font):
         end_x, end_y = point(right, bottom)
         return pygame.Rect(x, y, end_x - x, end_y - y)
 
-    surface.fill((24, 40, 53))
+    art.draw_background(surface, cx, cy)
     for terrain in slot.env.terrain:
-        platform = rect(terrain)
-        pygame.draw.rect(surface, (84, 103, 111), platform)
-        pygame.draw.line(surface, (180, 192, 185), platform.topleft, platform.topright)
+        art.draw_platform(surface, rect(terrain), scale)
     if slot.env.summit is not None:
         pygame.draw.rect(surface, (226, 193, 106), rect(slot.env.summit), 1)
     for gate in slot.env.closed_gates:
-        pygame.draw.rect(surface, (205, 145, 82), rect(gate["barrier"]))
+        art.draw_gate(surface, rect(gate["barrier"]))
     for start, end in state["link_segments"]:
         pygame.draw.line(surface, (183, 174, 151), point(*start), point(*end), 2)
-    for player, color in zip(players, PLAYER_COLORS, strict=True):
-        pygame.draw.circle(surface, color, point(*player[:2]), max(2, round(14 * scale)))
+    radius = max(2, round(PLAYER_RADIUS * scale))
+    for player_index, player in enumerate(players):
+        art.draw_player(surface, player_index, point(*player[:2]), radius)
 
     pygame.draw.rect(surface, (14, 24, 33), (0, 0, width, 23))
     pygame.draw.rect(surface, (14, 24, 33), (0, height - 24, width, 24))
@@ -75,6 +74,7 @@ def run_rollouts(level, count, *, seed, max_steps, tiles, fps, policy=None, on_s
     try:
         screen = pygame.display.set_mode((1200, 800), pygame.RESIZABLE)
         pygame.display.set_caption("ChainClimb Rollouts")
+        art = CablewayArt(level)
         font = pygame.font.Font(None, 19)
         title = pygame.font.Font(None, 25)
         page = 0
@@ -137,7 +137,7 @@ def run_rollouts(level, count, *, seed, max_steps, tiles, fps, policy=None, on_s
                         row, col = divmod(visible, columns)
                         area = pygame.Rect(6 + col * (tile_width + 6),
                                            60 + row * (tile_height + 6), tile_width, tile_height)
-                        draw_tile(screen.subsurface(area), slot, start + visible, font)
+                        draw_tile(screen.subsurface(area), slot, start + visible, font, art)
                 pygame.display.flip()
     finally:
         pygame.quit()
