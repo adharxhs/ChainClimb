@@ -1,0 +1,253 @@
+"""Pygame front end. Wall-clock timing is confined to this module."""
+
+
+import pygame
+
+from .controllers import RecordedController, resolve_actions
+from .replay import Recorder, outcome
+from .simulation import Action, GRID_CELL, GRID_RADIUS, PHYSICS_DT, PLAYER_RADIUS, TICKS_PER_STEP
+
+
+DECISION_DT = PHYSICS_DT * TICKS_PER_STEP
+PLAYER_COLORS = ((255, 177, 100), (107, 220, 206))
+GRID_COLORS = ((25, 41, 53), (124, 142, 153), (114, 152, 223), (236, 189, 93))
+KEYS = ((pygame.K_a, pygame.K_d, pygame.K_w),
+        (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP))
+STATUS = {
+    "summit": "Summit reached",
+    "fall": "A climber fell",
+    "time_limit": "Time limit reached",
+    "replay": "Recording finished",
+}
+
+
+class LocalGame:
+    def __init__(self, env, sources=(None, None), *, seed=42, record=False, replay=None):
+        self.env = env
+        self.sources = sources
+        self.seed = seed
+        self.record = record
+        self.replay = replay
+        self.running = True
+        self.debug = False
+        self.paused = False
+        self.held = set()
+        self.pending_jump = set()
+        self.title_font = pygame.font.Font(None, 29)
+        self.font = pygame.font.Font(None, 21)
+        self.small = pygame.font.Font(None, 17)
+        self.restart()
+
+    def restart(self, checkpoint=False):
+        self.observations, self.info = (
+            self.env.restart_checkpoint() if checkpoint else self.env.reset(seed=self.seed)
+        )
+        for source in self.sources:
+            if isinstance(source, RecordedController):
+                source.reset()
+        self.actions = (Action(), Action())
+        self.result = "open"
+        if self.replay is not None and not self.replay.actions:
+            self.result = "replay"
+        self.accumulator = 0.0
+        self.pending_jump.clear()
+        self.recorder = Recorder(self.env) if self.record else None
+
+    def handle_event(self, event):
+        if event.type == pygame.QUIT:
+            self.running = False
+        elif event.type == pygame.WINDOWFOCUSLOST:
+            self.held.clear()
+            self.pending_jump.clear()
+        elif event.type == pygame.KEYUP:
+            self.held.discard(event.key)
+        elif event.type == pygame.KEYDOWN and event.key not in self.held:
+            key = event.key
+            self.held.add(key)
+            if key in (pygame.K_w, pygame.K_UP):
+                self.pending_jump.add(key)
+            elif key == pygame.K_ESCAPE:
+                self.running = False
+            elif key == pygame.K_p:
+                self.paused = not self.paused
+                self.accumulator = 0.0
+            elif key == pygame.K_n and self.paused:
+                self.step()
+            elif key == pygame.K_r:
+                self.restart()
+            elif key == pygame.K_c and self.env.practice:
+                self.restart(checkpoint=True)
+            elif key == pygame.K_F1:
+                self.debug = not self.debug
+
+    def advance(self, seconds):
+        if self.paused or self.result != "open":
+            return
+        self.accumulator += min(seconds, 0.15)
+        while self.accumulator >= DECISION_DT and self.result == "open":
+            self.accumulator -= DECISION_DT
+            self.step()
+
+    def step(self):
+        if self.result != "open":
+            return
+        keyboard = tuple(
+            Action(int(right in self.held) - int(left in self.held),
+                   jump in self.held or jump in self.pending_jump)
+            for left, right, jump in KEYS
+        )
+        self.pending_jump.clear()
+        if self.replay is None:
+            self.actions = resolve_actions(self.sources, self.observations, keyboard)
+        else:
+            self.actions = self.replay.actions[self.info["steps"]]
+        result = self.env.step(self.actions)
+        self.observations, _, _, _, self.info = result
+        self.result = outcome(result)
+        if self.recorder is not None:
+            self.recorder.append(self.actions, result)
+        if (self.replay is not None and self.result == "open"
+                and self.info["steps"] == len(self.replay.actions)):
+            self.result = "replay"
+
+    def draw(self, surface):
+        width, height = surface.get_size()
+        state = self.env.debug_state()
+        players = state["players"]
+        center_x = sum(p[0] for p in players) / 2
+        center_y = sum(p[1] for p in players) / 2
+        dx, dy = (abs(players[1][axis] - players[0][axis]) for axis in (0, 1))
+        scale = min(2.2, width / (dx + 140), (height - 80) / (dy + 135))
+
+        def point(x, y):
+            return (round(width / 2 + (x - center_x) * scale),
+                    round(height * 0.51 - (y - center_y) * scale))
+
+        def box(rect):
+            left, bottom, right, top = rect
+            x, y = point(left, top)
+            end_x, end_y = point(right, bottom)
+            return pygame.Rect(x, y, end_x - x, end_y - y)
+
+        surface.fill((15, 26, 38))
+        for depth, color in enumerate(((23, 36, 50), (29, 45, 58), (36, 55, 67))):
+            shift = (round(center_x * (0.16 + depth * 0.11)) % 235)
+            baseline = height * 0.61 + depth * 70 + (center_y % 120) * 0.14
+            ridge = [(-240, height)]
+            for index in range(-1, width // 235 + 3):
+                x = index * 235 - shift
+                ridge.extend(((x, baseline + 55), (x + 120, baseline - 105 + depth * 19)))
+            ridge.append((width + 250, height))
+            pygame.draw.polygon(surface, color, ridge)
+        for terrain in self.env.terrain:
+            rect = box(terrain)
+            pygame.draw.rect(surface, (60, 72, 79), rect)
+            pygame.draw.line(surface, (132, 151, 151), rect.topleft, rect.topright, 2)
+            if self.debug:
+                pygame.draw.rect(surface, (129, 206, 162), rect, 1)
+        for index, region in enumerate(self.env.checkpoints):
+            color = (137, 200, 248) if self.info["checkpoint"] >= index else (78, 119, 163)
+            pygame.draw.rect(surface, color, box(region), 2, border_radius=4)
+        if self.env.summit:
+            pygame.draw.rect(surface, GRID_COLORS[3], box(self.env.summit), 3, border_radius=4)
+        for start, end in state["link_segments"]:
+            a, b = point(*start), point(*end)
+            pygame.draw.line(surface, (28, 35, 42), a, b, max(3, round(6 * scale)))
+            pygame.draw.line(surface, (199, 186, 150), a, b, max(2, round(3 * scale)))
+            pygame.draw.circle(surface, (240, 215, 166), a, max(1, round(2 * scale)))
+        if self.debug:
+            for x, y in state["chain_contacts"]:
+                pygame.draw.circle(surface, (255, 85, 122), point(x, y), 4)
+            for player in players:
+                for row in range(-GRID_RADIUS, GRID_RADIUS + 1):
+                    for col in range(-GRID_RADIUS, GRID_RADIUS + 1):
+                        pygame.draw.circle(
+                            surface, (142, 171, 186),
+                            point(player[0] + col * GRID_CELL, player[1] + row * GRID_CELL), 1,
+                        )
+        for index, player in enumerate(players):
+            center = point(*player[:2])
+            radius = round(PLAYER_RADIUS * scale)
+            pygame.draw.circle(surface, (24, 31, 39), center, radius + 2)
+            pygame.draw.circle(surface, PLAYER_COLORS[index], center, radius)
+            pygame.draw.circle(surface, (248, 244, 226), (center[0], center[1] - 3), radius // 2, 2)
+            self._text(surface, str(index + 1), center, self.small,
+                       color=(24, 31, 39), centered=True)
+
+        pygame.draw.rect(surface, (14, 24, 33), (0, 0, width, 44))
+        self._text(surface, "CHAINCLIMB", (18, 12), self.title_font)
+        self._text(surface, self.env.level.replace("_", " ").title(), (187, 15), self.font)
+        if self.env.practice:
+            self._text(surface, "Practice", (width - 83, 15), self.font, color=(137, 200, 248))
+        elif self.recorder:
+            self._text(surface, "Recording", (width - 99, 15), self.font, color=(255, 177, 100))
+        if self.result != "open" or self.paused:
+            label = STATUS.get(self.result, "Paused")
+            banner = pygame.Rect(width // 2 - 140, 57, 280, 48)
+            pygame.draw.rect(surface, (14, 24, 33), banner, border_radius=7)
+            self._text(surface, label, banner.center, self.title_font, centered=True)
+        if self.debug:
+            self._observations(surface)
+        pygame.draw.rect(surface, (14, 24, 33), (0, height - 35, width, 35))
+        controls = "P1  A/D/W     P2  ←/→/↑     P  Pause     N  Step     R  Restart     F1  Debug"
+        if self.env.practice:
+            controls += "     C  Checkpoint"
+        self._text(surface, controls, (16, height - 24), self.small)
+
+    def _observations(self, surface):
+        width, height = surface.get_size()
+        for index, (obs, action) in enumerate(zip(self.observations, self.actions)):
+            x = 12 if index == 0 else width - 240
+            y = height - 265
+            pygame.draw.rect(surface, (14, 24, 33), (x, y, 228, 217), border_radius=6)
+            self._text(surface, f"Player {index + 1} observation", (x + 10, y + 9), self.font,
+                       color=PLAYER_COLORS[index])
+            readings = [
+                f"Action  {action.move:+d} / jump {int(action.jump)}",
+                f"Ground  {int(obs.grounded)}     Last jump  {int(obs.previous_jump)}",
+                f"Velocity  {format_pair(obs.velocity)}",
+                f"Partner position  {format_pair(obs.partner_position)}",
+                f"Partner velocity  {format_pair(obs.partner_velocity)}",
+                f"Partner ground  {int(obs.partner_grounded)}",
+                f"Chain  {format_pair(obs.chain_direction, 2)}",
+                f"Pull  {obs.chain_pull:.1f}",
+            ]
+            for line, reading in enumerate(readings):
+                self._text(surface, reading, (x + 10, y + 34 + line * 15), self.small)
+            for row, values in enumerate(obs.terrain):
+                for col, value in enumerate(values):
+                    pygame.draw.rect(surface, GRID_COLORS[value],
+                                     (x + 155 + col * 8, y + 149 + row * 8, 7, 7))
+            pygame.draw.rect(surface, PLAYER_COLORS[index],
+                             (x + 179, y + 173, 7, 7), 1)
+
+    @staticmethod
+    def _text(surface, value, position, font, color=(224, 231, 234), centered=False):
+        text = font.render(value, True, color)
+        surface.blit(text, text.get_rect(center=position) if centered else position)
+
+
+def format_pair(pair, decimals=0):
+    return " / ".join(f"{value:+.{decimals}f}" for value in pair)
+
+
+def run_local(env, sources=(None, None), *, seed=42, record_path=None, replay=None):
+    pygame.display.init()
+    pygame.font.init()
+    try:
+        surface = pygame.display.set_mode((1100, 700), pygame.RESIZABLE)
+        pygame.display.set_caption("ChainClimb")
+        game = LocalGame(env, sources, seed=seed, record=record_path is not None, replay=replay)
+        clock = pygame.time.Clock()
+        while game.running:
+            elapsed = clock.tick(90) / 1000
+            for event in pygame.event.get():
+                game.handle_event(event)
+            if game.running:
+                game.advance(elapsed)
+                game.draw(surface)
+                pygame.display.flip()
+        if game.recorder is not None:
+            game.recorder.finish().save(record_path)
+    finally:
+        pygame.quit()
