@@ -3,6 +3,16 @@
 from chainclimb import Action
 
 
+WAIT = Action()
+RUN = Action(1)
+JUMP = Action(1, True)
+
+
+def play_phases(phases):
+    for steps, left, right in phases:
+        yield from ((left, right),) * steps
+
+
 def summit_actions():
     phases = (
         (11, 1, 1, ()), (13, 1, 1, (1,)), (15, 1, 1, (0,)),
@@ -18,40 +28,65 @@ def summit_actions():
     for count, left, right, jump in phases:
         for index in range(count):
             yield Action(left, index == 0 and 0 in jump), Action(right, index == 0 and 1 in jump)
-    yield from gate_exchanges(((28, 3), (68, 3), (74, 3), (76, 3)), finish=45)
+    yield from play_phases((
+        (28, RUN, RUN), (3, WAIT, RUN), (9, WAIT, JUMP),
+        (12, WAIT, RUN), (6, RUN, WAIT), (9, JUMP, WAIT),
+        (23, RUN, WAIT), (55, RUN, RUN), (12, WAIT, RUN),
+        (3, WAIT, WAIT), (9, JUMP, WAIT), (10, RUN, WAIT),
+        (1, WAIT, WAIT), (4, WAIT, RUN), (9, WAIT, JUMP),
+        (25, WAIT, RUN), (60, RUN, RUN), (12, RUN, WAIT),
+        (3, WAIT, WAIT), (9, WAIT, JUMP), (11, WAIT, RUN),
+        (4, RUN, WAIT), (9, JUMP, WAIT), (25, RUN, WAIT),
+        (63, RUN, RUN), (12, WAIT, RUN), (3, WAIT, WAIT),
+        (9, JUMP, WAIT), (10, RUN, WAIT), (4, WAIT, RUN),
+        (9, WAIT, JUMP), (25, WAIT, RUN), (43, RUN, RUN),
+    ))
 
 
 def tower_02_actions():
-    yield from gate_exchanges(((20, 3), (66, 3), (73, 3), (75, 3), (73, 3)), finish=51)
+    yield from play_phases((
+        (20, RUN, RUN), (3, WAIT, RUN), (9, WAIT, JUMP),
+        (12, WAIT, RUN), (6, RUN, WAIT), (9, JUMP, WAIT),
+        (23, RUN, WAIT), (54, RUN, RUN), (12, WAIT, RUN),
+        (3, WAIT, WAIT), (9, JUMP, WAIT), (10, RUN, WAIT),
+        (4, WAIT, RUN), (9, WAIT, JUMP), (25, WAIT, RUN),
+        (59, RUN, RUN), (13, RUN, WAIT), (3, WAIT, WAIT),
+        (9, WAIT, JUMP), (9, WAIT, RUN), (4, RUN, WAIT),
+        (9, JUMP, WAIT), (25, RUN, WAIT), (73, RUN, RUN),
+        (3, RUN, WAIT), (9, JUMP, WAIT), (12, RUN, WAIT),
+        (6, WAIT, RUN), (9, WAIT, JUMP), (23, WAIT, RUN),
+        (61, RUN, RUN), (12, RUN, WAIT), (3, WAIT, WAIT),
+        (9, WAIT, JUMP), (25, WAIT, RUN), (5, RUN, WAIT),
+        (9, JUMP, WAIT), (25, RUN, WAIT), (50, RUN, RUN),
+    ))
 
 
 def tower_03_actions():
     # Close the gap between climbers before the first synchronized takeoff.
-    yield from ((Action(1), Action()),) * 12
-    moves = (Action(1), Action(1))
-    held_jump = (Action(1, True), Action(1, True))
-    for run_up, landing in ((10, 28), (10, 29), (0, 29), (12, 29), (3, 29)):
-        yield from (moves,) * run_up
-        yield from (held_jump,) * 9
-        yield from (moves,) * (landing - 9)
-    yield from gate_exchanges(
-        ((8, 9), (67, 3), (73, 3), (75, 3), (79, 3), (80, 3)), finish=52,
-    )
+    yield from ((RUN, WAIT),) * 12
+    for run_up, landing in ((10, 28), (10, 29), (0, 29), (12, 29), (3, 27)):
+        yield from ((RUN, RUN),) * run_up
+        yield from ((JUMP, JUMP),) * 9
+        yield from ((RUN, RUN),) * (landing - 9)
 
-
-def gate_exchanges(timings, *, finish):
-    wait, right, jump = Action(), Action(1), Action(1, True)
-    for holder, (run_up, settle) in enumerate(timings):
-        yield from ((right, right),) * run_up
-        # The leader jumps while the trailing climber holds the plate.
-        # Then the leader waits at the landing while the holder follows.
-        for length, hold_action, lead_action in (
-            (settle, wait, right), (9, wait, jump), (12, wait, right),
-            (6, right, wait), (9, jump, wait), (23, right, wait),
-        ):
-            actions = (lead_action, hold_action) if holder % 2 else (hold_action, lead_action)
-            yield from (actions,) * length
-    yield from ((right, right),) * finish
+    yield from play_phases((
+        (10, RUN, RUN), (9, WAIT, RUN), (9, WAIT, JUMP),
+        (12, WAIT, RUN), (6, RUN, WAIT), (9, JUMP, WAIT),
+        (23, RUN, WAIT), (56, RUN, RUN), (10, WAIT, RUN),
+        (3, WAIT, WAIT), (9, JUMP, WAIT), (6, RUN, WAIT),
+        (5, WAIT, RUN), (9, WAIT, JUMP), (25, WAIT, RUN),
+        (57, RUN, RUN), (12, RUN, WAIT), (3, WAIT, WAIT),
+        (9, WAIT, JUMP), (18, WAIT, RUN), (4, RUN, WAIT),
+        (9, JUMP, WAIT), (25, RUN, WAIT), (75, RUN, RUN),
+        (3, RUN, WAIT), (9, JUMP, WAIT), (12, RUN, WAIT),
+        (6, WAIT, RUN), (9, WAIT, JUMP), (23, WAIT, RUN),
+        (66, RUN, RUN), (10, RUN, WAIT), (3, WAIT, WAIT),
+        (9, WAIT, JUMP), (14, WAIT, RUN), (1, RUN, WAIT),
+        (9, JUMP, WAIT), (25, RUN, WAIT), (64, RUN, RUN),
+        (12, WAIT, RUN), (3, WAIT, WAIT), (9, JUMP, WAIT),
+        (8, RUN, WAIT), (5, WAIT, RUN), (9, WAIT, JUMP),
+        (25, WAIT, RUN), (50, RUN, RUN),
+    ))
 
 
 ROUTES = {"tower_01": summit_actions, "tower_02": tower_02_actions, "tower_03": tower_03_actions}

@@ -1,7 +1,9 @@
 from dataclasses import fields
 
+import pytest
+
 from chainclimb import Action, ChainClimb
-from examples.summit_route import summit_actions
+from examples.summit_route import ROUTES, summit_actions
 
 
 def test_tower_summit_and_checkpoints_through_normal_actions():
@@ -17,7 +19,7 @@ def test_tower_summit_and_checkpoints_through_normal_actions():
             if index == 200:
                 saw_corner_contact = (115.0, 70.0) in env.debug_state()["chain_contacts"]
             if terminated:
-                assert index == 944
+                assert index == 934
                 assert [event.kind for event in events] == ["summit"]
                 break
         else:
@@ -89,3 +91,44 @@ def test_tower_03_requires_held_jumps_and_has_a_verified_summit():
         assert terminated
         assert [event.kind for event in events] == ["summit"]
         assert checkpoints == list(range(7))
+
+
+
+@pytest.mark.parametrize(("level", "lip", "rise"), [
+    ("tower_01", 1430, 144), ("tower_01", 1895, 176),
+    ("tower_02", 430, 74), ("tower_02", 1820, 207),
+    ("tower_03", 1295, 390), ("tower_03", 1750, 438),
+    ("tower_03", 2695, 536), ("tower_03", 3175, 586),
+])
+def test_trailing_climber_misses_the_landing_if_they_jump_early(level, lip, rise):
+    route = tuple(ROUTES[level]())
+    with ChainClimb(level) as env:
+        for index, actions in enumerate(route):
+            players = env.debug_state()["players"]
+            _, events, *_ = env.step(actions)
+            takeoff = next((
+                event.player for event in events
+                if event.kind == "jump"
+                and lip - 28 < players[event.player][0] < lip
+                and lip - 66 < players[1 - event.player][0] < lip - 27
+                and actions[1 - event.player] == Action()
+            ), None)
+            if takeoff is not None:
+                break
+        else:
+            pytest.fail("route did not reach the staggered takeoff")
+
+        for actions in route[index + 1:index + 60]:
+            env.step(actions)
+        assert all(player[0] > lip and player[1] > rise + 6
+                   for player in env.debug_state()["players"])
+
+        env.reset()
+        for actions in route[:index]:
+            env.step(actions)
+        for offset, actions in enumerate(route[index:index + 60]):
+            pair = (actions[takeoff],) * 2 if offset < 9 else actions
+            _, _, terminated, truncated, _ = env.step(pair)
+            if terminated or truncated:
+                break
+        assert env.debug_state()["players"][1 - takeoff][1] < rise

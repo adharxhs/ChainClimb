@@ -119,6 +119,7 @@ class ChainClimb:
         self._finished = False
         self._last_jump = (False, False)
         self._jump_hold = [0, 0]
+        self._gate_jump = [False, False]
         self._grounded = (False, False)
         self._pull = (0.0, 0.0)
         self._space = pymunk.Space()
@@ -196,6 +197,7 @@ class ChainClimb:
             if action.jump and not self._last_jump[slot] and self._grounded[slot]:
                 player.velocity = (player.velocity.x, JUMP_SPEED)
                 self._jump_hold[slot] = JUMP_HOLD_TICKS
+                self._gate_jump[slot] = actions[1 - slot] == Action()
                 launched[slot] = True
                 events.append(Event("jump", slot))
             elif not action.jump:
@@ -206,9 +208,14 @@ class ChainClimb:
                 self._drive_player(slot, player, action, launched[slot])
             self._space.step(PHYSICS_DT)
             self._grounded = tuple(self._on_ground(player) for player in self._players)
+            for slot, grounded in enumerate(self._grounded):
+                if grounded and self._players[slot].velocity.y <= 0:
+                    self._gate_jump[slot] = False
+            if self._cleared_gates < len(self.gates) and self.gates[self._cleared_gates].get("jump"):
+                self._update_gate(actions, events)
         self._pull = tuple(self._joints[index].impulse / PHYSICS_DT for index in (0, -1))
         self._steps += 1
-        if self._cleared_gates < len(self.gates):
+        if self._cleared_gates < len(self.gates) and not self.gates[self._cleared_gates].get("jump"):
             self._update_gate(actions, events)
         for index, region in enumerate(self.checkpoints):
             if index > self._checkpoint and self._both_inside(region):
@@ -234,13 +241,16 @@ class ChainClimb:
         requires_jump = gate.get("jump", False)
         for holder, player in enumerate(self._players):
             partner = 1 - holder
-            if (actions[holder] == Action() and actions[partner] == Action(1, requires_jump)
-                    and self._grounded[holder] and self._grounded[partner] != requires_jump
-                    and abs(player.velocity.x) < 20
+            partner_ready = (
+                self._gate_jump[partner] and not self._grounded[partner]
+                if requires_jump else actions[partner] == Action(1) and self._grounded[partner]
+            )
+            if (actions[holder] == Action() and partner_ready and self._grounded[holder]
+                    and abs(player.velocity.x) < (30 if requires_jump else 20)
                     and contains(gate["plate"], player.position)
                     and contains(gate["approach"], self._players[partner].position)):
                 self._gate_progress += 1
-                if self._gate_progress == gate.get("hold_steps", GATE_HOLD_STEPS):
+                if self._gate_progress == (1 if requires_jump else GATE_HOLD_STEPS):
                     self._space.remove(self._gate_shapes[0])
                     self._gate_shapes = self._gate_shapes[1:]
                     self._cleared_gates += 1
@@ -365,6 +375,7 @@ class ChainClimb:
             "grounded": self._grounded,
             "previous_jump": self._last_jump,
             "jump_hold_ticks": tuple(self._jump_hold),
+            "gate_jump": tuple(self._gate_jump),
             "chain_pull": self._pull,
             "chain_contacts": tuple(sorted(contacts)),
             "finished": self._finished,

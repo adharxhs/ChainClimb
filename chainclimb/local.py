@@ -164,7 +164,7 @@ class LocalGame:
                 pygame.draw.rect(surface, GRID_COLORS[4], plate, 2, border_radius=4)
                 pygame.draw.rect(surface, GRID_COLORS[5], approach, 2, border_radius=4)
                 if index == state["gates_cleared"]:
-                    progress = state["gate_progress"] / gate.get("hold_steps", GATE_HOLD_STEPS)
+                    progress = state["gate_progress"] / (1 if gate.get("jump") else GATE_HOLD_STEPS)
                     pygame.draw.rect(surface, GRID_COLORS[4],
                                      (plate.left, plate.bottom - 4, round(plate.width * progress), 4))
                     instruction = "jumps" if gate.get("jump") else "pushes"

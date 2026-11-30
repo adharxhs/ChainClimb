@@ -1,6 +1,6 @@
 # ChainClimb
 
-ChainClimb is a 2D cooperative climbing game and headless controller environment. Two climbers share a physical chain that catches falls, swings under tension, and wraps around terrain. Each tower requires multiple cooperation exchanges. One climber brakes on a pressure plate while the other jumps forward at a locked gate. Once the gate opens, the leader can land and wait for the climber on the plate to follow.
+ChainClimb is a 2D cooperative climbing game and headless controller environment. Two climbers share a physical chain that catches falls, swings under tension, and wraps around terrain. The towers mix ordinary jumps, chain-assisted recovery, and a few pressure-plate gates. Low overhangs before some gaps stagger the takeoff windows. The lead climber can jump while the trailing climber is still under the roof. Once the leader lands, the trailing climber moves out from under the roof and makes their own jump.
 
 ## Install and play
 
@@ -23,13 +23,13 @@ uv run --locked --extra test pytest -q --cov=chainclimb
 
 For the projecting corner in `tower_01`, let the lead climber go past the lip while the other stops on top. Once the chain is holding the pair, the upper climber can hop as both move back toward the small ledge below the lip. Then reverse toward the broad recovery platform to clear the corner.
 
-- **`tower_01`** introduces four cooperation gates after the gap, staggered ledges, and corner swing. The gate landings rise 24–36 units, with gaps up to 17 units.
-- **`tower_02`** starts with a cooperation gate and requires five exchanges. Landings rise 35–46 units, with gaps up to 24 units. The plates are narrower and require a longer hold.
-- **`tower_03`** opens with a steep held-jump ascent and adds six cooperation gates. The gates demand the narrowest plates, the longest holds, and rises of 44–50 units after gaps up to 27 units.
+- **`tower_01`** has one gate and three overhang crossings after the opening gap, staggered ledges, and corner swing.
+- **`tower_02`** has two gates and three overhang crossings, with higher ledges. The first gate is near spawn.
+- **`tower_03`** has two gates and four overhang crossings after a steep opening ascent. The gaps reach 52 units and the landings demand longer jumps.
 
-Either climber can take either role. The bundled routes alternate who waits at each gate. A wait requires neutral input and low horizontal speed on the plate while the leader holds forward and jump in the marked area. Every gate must open, and both climbers must reach the summit. Each gate has a nearby practice checkpoint that restores previously cleared gates.
+At a gate, one climber waits on the teal plate while the other jumps into the marked area. The gate detects the actual jump and can open after the jumper releases the key. Either climber can take either role. Practice checkpoints restore previously cleared gates.
 
-Use `level="relay"` for a ground-level introduction to the pressure plate. Use `level="tower_02"` to practice the jump exchange straight from spawn. For external reward design, `info["gates_cleared"]` counts completed exchanges, `info["gate_progress"]` reports consecutive qualifying decisions, and a `gate_open` event identifies the climber who waited.
+For ordinary jumps, the observation already includes the partner's relative position and velocity, their grounded state, and nearby solid terrain. The overhangs use the same collisions as the rest of the level. Use `level="relay"` for the flat pressure-plate tutorial. `info["gates_cleared"]` and `gate_open` events describe the remaining explicit gates for external reward design.
 
 ## Record and replay
 
