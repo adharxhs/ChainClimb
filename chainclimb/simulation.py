@@ -59,7 +59,7 @@ def contains(rect, point):
 
 
 class ChainClimb:
-    def __init__(self, level="lab", render_mode=None, *, max_steps=3600):
+    def __init__(self, level="lab", render_mode=None, *, max_steps=3600, practice=False):
         if render_mode is not None:
             raise ValueError("The simulation currently supports render_mode=None")
         if type(max_steps) is not int or max_steps < 1:
@@ -79,6 +79,8 @@ class ChainClimb:
         self.spawns = tuple(map(tuple, data["spawn"]))
         self.fall_y = data["fall_y"]
         self.checkpoints = tuple(map(tuple, data.get("checkpoints", ())))
+        self.practice = practice
+        self.practice_spawns = tuple(data.get("practice_spawns", ()))
         self.summit = data.get("summit")
         self.reset()
 
@@ -93,9 +95,19 @@ class ChainClimb:
 
     def reset(self, seed=None):
         self._seed = seed
+        self._checkpoint = -1
+        return self._start_attempt(self.spawns)
+
+    def restart_checkpoint(self):
+        """Start a fresh practice attempt at the last qualified checkpoint."""
+        if not self.practice:
+            raise RuntimeError("checkpoint restart requires practice mode")
+        spawn = self.practice_spawns[self._checkpoint] if self._checkpoint >= 0 else self.spawns
+        return self._start_attempt(spawn)
+
+    def _start_attempt(self, spawn):
         self._steps = 0
         self._finished = False
-        self._checkpoint = -1
         self._last_jump = (False, False)
         self._grounded = (False, False)
         self._pull = (0.0, 0.0)
@@ -109,7 +121,7 @@ class ChainClimb:
             shape.collision_type = TERRAIN
             shape.friction = 0.8
             self._space.add(shape)
-        self._players = tuple(self._make_player(position) for position in self.spawns)
+        self._players = tuple(self._make_player(position) for position in spawn)
         self._links, self._joints = self._make_chain()
         return self._observations(), self._info()
 
@@ -245,6 +257,7 @@ class ChainClimb:
             "steps": self._steps,
             "physics_ticks": self._steps * TICKS_PER_STEP,
             "checkpoint": self._checkpoint,
+            "practice": self.practice,
             "observation_version": OBSERVATION_VERSION,
         }
 
