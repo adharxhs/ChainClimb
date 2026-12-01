@@ -1,0 +1,8 @@
+[project]
+name = "chainclimb-training"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["chainclimb"]
+
+[tool.uv.sources]
+chainclimb = { path = "../game", editable = true }

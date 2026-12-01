@@ -2,11 +2,14 @@
 
 ChainClimb is a 2D cooperative climbing game and headless controller environment. Two climbers share a physical chain that catches falls, swings under tension, and wraps around terrain. The towers mix ordinary jumps, chain-assisted recovery, and a few pressure-plate gates. Low overhangs before some gaps stagger the takeoff windows. The lead climber can jump while the trailing climber is still under the roof. Once the leader lands, the trailing climber moves out from under the roof and makes their own jump.
 
+Run the game commands in this README from `game/`. For the ML project and its separate environment, see [training/README.md](training/README.md).
+
 ## Install and play
 
 From the repository root, with uv installed:
 
 ```sh
+cd game
 uv sync --python 3.13 --extra test --locked
 uv run --locked python -m chainclimb play
 uv run --locked python -m chainclimb play --level tower_01 --practice
